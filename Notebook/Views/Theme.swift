@@ -28,6 +28,16 @@ enum Theme {
     }
 }
 
+extension View {
+    func placeholder(_ text: String, isShown: Bool, color: Color) -> some View {
+        overlay(alignment: .leading) {
+            if isShown {
+                Text(text).foregroundStyle(color).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+    }
+}
+
 struct FilledButton: ButtonStyle {
     var height: CGFloat = 44
     @Environment(\.isEnabled) private var isEnabled
@@ -120,8 +130,9 @@ struct InputField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Theme.muted))
+        TextField("", text: $text)
             .textFieldStyle(.plain)
+            .placeholder(placeholder, isShown: text.isEmpty, color: Theme.muted)
             .font(Theme.body(15))
             .foregroundStyle(Theme.ink)
             .focused($focused)

@@ -114,8 +114,9 @@ struct TodosPage: View {
 
     private var composer: some View {
         HStack(spacing: 8) {
-            TextField("", text: $draft, prompt: Text("Was steht an?").foregroundStyle(colors.ink.opacity(0.75)))
+            TextField("", text: $draft)
                 .textFieldStyle(.plain)
+                .placeholder("Was steht an?", isShown: draft.isEmpty, color: colors.ink.opacity(0.75))
                 .font(Theme.body(17))
                 .focused($isWriting)
                 .onSubmit(save)
