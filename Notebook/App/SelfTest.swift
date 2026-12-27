@@ -76,8 +76,20 @@ enum SelfTest {
         store.editBook(book.id) { $0.author = "Ich" }
         store.flush()
         await store.reload(force: false)
-        let all = store.books.flatMap(\.notes).map(\.text)
-        check(store.book(book.id)?.author == "Ich" && all.contains("Andere Änderung") && store.books.contains { $0.title == "Neu (Konflikt)" }, "Gleichzeitige Änderung geht nicht verloren")
+        let merged = store.book(book.id)
+        check(merged?.author == "Ich" && merged?.notes.map(\.text) == ["Hallo", "Andere Änderung"] && store.books.count == 2, "Gleichzeitige Änderung wird zusammengeführt")
+
+        var mac = Book(title: "Momo", author: "Ende", notes: [BookNote(page: "1", text: "a"), BookNote(page: "2", text: "b")])
+        let base = mac
+        var phone = mac
+        mac.notes[0].text = "a Mac"
+        phone.notes.append(BookNote(page: "3", text: "c"))
+        phone.notes.remove(at: 1)
+        phone.isReading = false
+        let both = Merge.book(mine: mac, base: base, theirs: phone)
+        check(both.notes.map(\.text) == ["a Mac", "c"] && !both.isReading, "Mac und Handy: ändern, ergänzen, löschen")
+        let united = Folder.combine(FileFormat.encode(mac), with: [FileFormat.encode(phone)], isBook: true, fallbackTitle: "")
+        check(united.map { Set(FileFormat.decodeBook($0, fallbackTitle: "").book.notes.map(\.text)) } == ["a Mac", "b", "a", "c"], "iCloud-Konflikt verliert keine Notiz")
 
         let image = NSImage(size: NSSize(width: 40, height: 60), flipped: false) { NSColor.red.setFill(); $0.fill(); return true }
         store.setCover(image.tiffRepresentation ?? Data(), for: book.id)

@@ -31,7 +31,7 @@ erstellt: 27.12.2026
 Text der Notiz
 ```
 
-Ändern zwei Geräte dieselbe Datei gleichzeitig, bleibt die zweite Fassung als „(Konflikt)“ daneben liegen.
+Ändern zwei Geräte dieselbe Datei, führt die App die Notizen einzeln zusammen. Haben beide dieselbe Notiz geändert, bleiben beide Fassungen stehen.
 
 Notizen eines Tages stehen mit Uhrzeit in einer Datei. Lose Textdateien im Ordner „Notizen“ übernimmt die App in den Tag ihrer letzten Änderung und legt das Original in den Papierkorb.
 

@@ -159,8 +159,8 @@ struct Folder: Sendable {
         if let error = moveError ?? coordinationError { throw error }
     }
 
-    func freeURL(for title: String, in directory: URL, current: URL? = nil, suffix: String = "") -> URL {
-        let base = FileFormat.fileName(title) + suffix
+    func freeURL(for title: String, in directory: URL, current: URL? = nil) -> URL {
+        let base = FileFormat.fileName(title)
         var index = 1
         while true {
             let name = index == 1 ? base : "\(base) \(index)"
@@ -174,21 +174,42 @@ struct Folder: Sendable {
     private func rescueConflicts() {
         for directory in [books, notes] {
             for url in markdownFiles(in: directory) {
-                guard let versions = NSFileVersion.unresolvedConflictVersionsOfItem(at: url), !versions.isEmpty else { continue }
-                var allSaved = true
-                for version in versions {
-                    let title = url.deletingPathExtension().lastPathComponent
-                    let copy = freeURL(for: title, in: directory, suffix: " (Konflikt)")
-                    do {
-                        _ = try version.replaceItem(at: copy, options: [])
-                        if let raw = read(copy) { try write(FileFormat.conflictCopy(raw), to: copy) }
-                        version.isResolved = true
-                    } catch {
-                        allSaved = false
-                    }
+                guard let versions = NSFileVersion.unresolvedConflictVersionsOfItem(at: url), !versions.isEmpty,
+                      let raw = read(url), let merged = combine(raw, versions: versions, isBook: directory == books, url: url)
+                else { continue }
+                do {
+                    if merged != raw { try write(merged, to: url) }
+                    versions.forEach { $0.isResolved = true }
+                    try? NSFileVersion.removeOtherVersionsOfItem(at: url)
+                } catch {
+                    continue
                 }
-                if allSaved { try? NSFileVersion.removeOtherVersionsOfItem(at: url) }
             }
         }
+    }
+
+    private func combine(_ raw: String, versions: [NSFileVersion], isBook: Bool, url: URL) -> String? {
+        var contents: [String] = []
+        for version in versions {
+            guard let text = try? String(contentsOf: version.url, encoding: .utf8) else { return nil }
+            contents.append(text)
+        }
+        return Self.combine(raw, with: contents, isBook: isBook, fallbackTitle: url.deletingPathExtension().lastPathComponent)
+    }
+
+    static func combine(_ raw: String, with others: [String], isBook: Bool, fallbackTitle: String) -> String? {
+        if isBook {
+            var book = FileFormat.decodeBook(raw, fallbackTitle: fallbackTitle).book
+            for other in others {
+                book = Merge.book(mine: book, base: nil, theirs: FileFormat.decodeBook(other, fallbackTitle: fallbackTitle).book)
+            }
+            return FileFormat.encode(book)
+        }
+        guard var pad = FileFormat.decodeDay(raw)?.pad else { return nil }
+        for other in others {
+            guard let theirs = FileFormat.decodeDay(other)?.pad else { return nil }
+            pad = Merge.pad(mine: pad, base: nil, theirs: theirs)
+        }
+        return FileFormat.encode(pad)
     }
 }

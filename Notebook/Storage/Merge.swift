@@ -1,0 +1,28 @@
+import Foundation
+
+enum Merge {
+    static func entries<Item>(mine: [Item], base: [Item], theirs: [Item], same: (Item, Item) -> Bool) -> [Item] {
+        func has(_ list: [Item], _ item: Item) -> Bool { list.contains { same($0, item) } }
+        let kept = mine.filter { !has(base, $0) || has(theirs, $0) }
+        return kept + theirs.filter { !has(base, $0) && !has(kept, $0) }
+    }
+
+    static func book(mine: Book, base: Book?, theirs: Book) -> Book {
+        var result = mine
+        result.notes = entries(mine: mine.notes, base: base?.notes ?? [], theirs: theirs.notes) { $0.sameContent(as: $1) }
+        guard let base else { return result }
+        if mine.title == base.title { result.title = theirs.title }
+        if mine.author == base.author { result.author = theirs.author }
+        if mine.isReading == base.isReading { result.isReading = theirs.isReading }
+        if mine.cover == base.cover { result.cover = theirs.cover }
+        if mine.extra == base.extra { result.extra = theirs.extra }
+        return result
+    }
+
+    static func pad(mine: DayPad, base: DayPad?, theirs: DayPad) -> DayPad {
+        var result = mine
+        result.entries = entries(mine: mine.entries, base: base?.entries ?? [], theirs: theirs.entries) { $0.sameContent(as: $1) }
+        result.merge([])
+        return result
+    }
+}

@@ -258,6 +258,7 @@ final class NotebookStore {
         guard let folder, !dirty.isEmpty else { return }
         for id in dirty {
             do {
+                try mergeFromDisk(id, folder: folder)
                 if let book = book(id) {
                     try save(id, text: FileFormat.encode(book), title: book.title, directory: folder.books, folder: folder)
                 } else if let pad = pads.first(where: { $0.id == id }) {
@@ -275,17 +276,25 @@ final class NotebookStore {
         }
     }
 
-    @ObservationIgnored private var needsReload = false
-
     private func signatureAfterSave(_ folder: Folder) -> String {
-        if needsReload {
-            needsReload = false
-            return ""
-        }
         let current = folder.signature()
         let expected = Set(files.values.map(\.url.lastPathComponent))
         let present = Set((folder.markdownFiles(in: folder.books) + folder.markdownFiles(in: folder.notes)).map(\.lastPathComponent))
         return present.subtracting(expected).isEmpty ? current : ""
+    }
+
+    private func mergeFromDisk(_ id: UUID, folder: Folder) throws {
+        guard let state = files[id], FileManager.default.fileExists(atPath: state.url.path) else { return }
+        guard let onDisk = folder.read(state.url) else { throw CocoaError(.fileReadUnknown) }
+        guard onDisk != state.raw else { return }
+        if let index = books.firstIndex(where: { $0.id == id }) {
+            let base = FileFormat.decodeBook(state.raw, fallbackTitle: books[index].title).book
+            let theirs = FileFormat.decodeBook(onDisk, fallbackTitle: books[index].title).book
+            books[index] = Merge.book(mine: books[index], base: base, theirs: theirs)
+        } else if let index = pads.firstIndex(where: { $0.id == id }), let theirs = FileFormat.decodeDay(onDisk)?.pad {
+            pads[index] = Merge.pad(mine: pads[index], base: FileFormat.decodeDay(state.raw)?.pad, theirs: theirs)
+        }
+        files[id]?.raw = onDisk
     }
 
     private func save(_ id: UUID, text: String, title: String, directory: URL, folder: Folder) throws {
@@ -294,14 +303,6 @@ final class NotebookStore {
             try folder.write(text, to: url)
             files[id] = FileState(url: url, raw: text)
             return
-        }
-        if FileManager.default.fileExists(atPath: state.url.path) {
-            guard let onDisk = folder.read(state.url) else { throw CocoaError(.fileReadUnknown) }
-            if onDisk != state.raw, onDisk != text {
-                let copy = folder.freeURL(for: title, in: directory, suffix: " (Konflikt)")
-                try folder.write(FileFormat.conflictCopy(onDisk), to: copy)
-                needsReload = true
-            }
         }
         try folder.write(text, to: state.url)
         files[id] = FileState(url: state.url, raw: text)
