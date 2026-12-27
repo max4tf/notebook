@@ -24,7 +24,6 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSApplicationCategoryType: public.app-category.productivity
-        NSAppleEventsUsageDescription: "Notebook gleicht deine Bücher und Notizen mit dem Ordner ab, den du in Apple Notizen auswählst."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.elou.notebook

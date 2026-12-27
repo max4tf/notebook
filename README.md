@@ -33,19 +33,9 @@ Text der Notiz
 
 Ändern zwei Geräte dieselbe Datei gleichzeitig, bleibt die zweite Fassung als „(Konflikt)“ daneben liegen.
 
-## Apple Notizen
-
-Unter „Speicherort“ lässt sich ein Ordner aus Apple Notizen verknüpfen.
-
-- Bücher und Notizen werden dort als Notizen angelegt und aktualisiert
-- Neue und geänderte Notizen aus dem Ordner kommen zurück in die App
-- Neue Zeilen in einer Buch-Notiz werden als Buchnotiz übernommen
-- Notizen mit Anhängen und gesperrte Notizen überschreibt die App nie
-- In der App gelöscht: auch in Apple Notizen gelöscht. In Apple Notizen gelöscht: bleibt in der App
-
 ## Veröffentlichen
 
-Jeder Push auf `main` baut, testet und veröffentlicht ein Release `v1.0.<Build>`. Installierte Apps holen es sich beim nächsten Start.
+Jeder Push auf `main` baut, testet und veröffentlicht ein Release `v1.0.<Build>`. Installierte Apps suchen beim Start, beim Wechsel in die App und alle 30 Minuten danach, laden es im Hintergrund und installieren es beim Beenden.
 
 `Notebook.xcodeproj` wird mit `xcodegen generate` aus `project.yml` erzeugt.
 

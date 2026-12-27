@@ -80,6 +80,26 @@ struct TextButton: ButtonStyle {
     }
 }
 
+struct MoreMenu<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Menu { content } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.cover)
+                .frame(width: 32, height: 28)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .focusable(false)
+        .accessibilityLabel("Mehr")
+    }
+}
+
 struct InputField: View {
     let placeholder: String
     @Binding var text: String

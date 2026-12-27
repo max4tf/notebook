@@ -19,8 +19,6 @@ final class NotebookStore {
     private(set) var isLoaded = false
     var errorText: String?
 
-    @ObservationIgnored var onChange: (() -> Void)?
-    @ObservationIgnored var onDelete: ((UUID) -> Void)?
     @ObservationIgnored private var files: [UUID: FileState] = [:]
     @ObservationIgnored private var dirty: Set<UUID> = []
     @ObservationIgnored private var signature = ""
@@ -98,7 +96,6 @@ final class NotebookStore {
         guard let snapshot = result.0, started == revision, dirty.isEmpty else { return }
         apply(snapshot)
         signature = result.1
-        onChange?()
     }
 
     private func apply(_ snapshot: Folder.Snapshot) {
@@ -164,15 +161,11 @@ final class NotebookStore {
         guard let book = book(id), trash(id) else { return }
         if let cover = book.cover { trashCover(cover) }
         books.removeAll { $0.id == id }
-        onDelete?(id)
-        onChange?()
     }
 
     func deleteNote(_ id: UUID) {
         guard note(id) != nil, trash(id) else { return }
         notes.removeAll { $0.id == id }
-        onDelete?(id)
-        onChange?()
     }
 
     private func trash(_ id: UUID) -> Bool {
@@ -260,7 +253,6 @@ final class NotebookStore {
         if dirty.isEmpty {
             signature = signatureAfterSave(folder)
             if folder.isInCloud { isUploaded = false }
-            onChange?()
         }
     }
 

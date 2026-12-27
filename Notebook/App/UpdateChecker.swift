@@ -20,7 +20,9 @@ final class UpdateChecker {
     private(set) var latestVersion: String?
 
     @ObservationIgnored private var stagedApp: URL?
-    @ObservationIgnored private var didAutoCheck = false
+    @ObservationIgnored private var automaticTask: Task<Void, Never>?
+    @ObservationIgnored private var lastCheck: Date?
+    @ObservationIgnored private var didWarn = false
     @ObservationIgnored private let releaseURL = URL(string: "https://api.github.com/repos/max4tf/notebook/releases/latest")!
 
     var currentVersion: String {
@@ -41,14 +43,20 @@ final class UpdateChecker {
         return FileManager.default.isWritableFile(atPath: Bundle.main.bundleURL.deletingLastPathComponent().path)
     }
 
-    func checkOnLaunch() async {
-        #if DEBUG
-        return
-        #else
-        guard !didAutoCheck else { return }
-        didAutoCheck = true
-        await check(userInitiated: false)
-        #endif
+    func startAutomaticChecks() {
+        guard automaticTask == nil else { return }
+        automaticTask = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.checkIfDue()
+                try? await Task.sleep(for: .seconds(1800))
+            }
+        }
+    }
+
+    func checkIfDue() {
+        if let lastCheck, Date.now.timeIntervalSince(lastCheck) < 900 { return }
+        lastCheck = .now
+        Task { await check(userInitiated: false) }
     }
 
     func check(userInitiated: Bool) async {
@@ -88,7 +96,12 @@ final class UpdateChecker {
             stagedApp = try await stage(asset.browserDownloadUrl)
             state = .ready(version: latest)
         } catch {
-            state = userInitiated ? .failed(Self.describe(error)) : .idle
+            var warn = userInitiated
+            if case UpdateError.notInstallable = error, !didWarn {
+                didWarn = true
+                warn = true
+            }
+            state = warn ? .failed(Self.describe(error)) : .idle
         }
     }
 

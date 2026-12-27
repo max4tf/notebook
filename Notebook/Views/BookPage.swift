@@ -68,7 +68,7 @@ struct BookPage: View {
                 store.editBook(book.id) { $0.notes.removeAll { $0.id == note.id } }
                 if editing == note.id { clear() }
             }
-            Button("Abbrechen", role: .cancel) {}
+            Button("Abbrechen", role: .cancel) {}.keyboardShortcut(.defaultAction)
         }
     }
 
@@ -91,32 +91,12 @@ struct BookPage: View {
     }
 
     private func row(_ note: BookNote) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            Text(note.pageLabel)
-                .font(Theme.display(17, 600))
-                .foregroundStyle(Theme.cover)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .frame(width: 56, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(note.text)
-                    .font(Theme.body(17))
-                    .lineSpacing(5)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 580, alignment: .leading)
-                HStack(spacing: 4) {
-                    Text(DateText.long(note.date)).font(Theme.body(14)).lineLimit(1).fixedSize().foregroundStyle(Theme.muted).padding(.trailing, 6)
-                    Button("Bearbeiten") {
-                        editing = note.id
-                        app.drafts[book.id] = note.text
-                        app.draftPages[book.id] = note.page
-                    }
-                    Button("Löschen") { deleting = note }
-                }
-                .fixedSize()
-                .buttonStyle(TextButton(size: 14, height: 30))
-            }
+        BookNoteRow(note: note) {
+            editing = note.id
+            app.drafts[book.id] = note.text
+            app.draftPages[book.id] = note.page
+        } onDelete: {
+            deleting = note
         }
     }
 
@@ -159,5 +139,43 @@ struct BookPage: View {
         editing = nil
         app.drafts[book.id] = nil
         app.draftPages[book.id] = nil
+    }
+}
+
+private struct BookNoteRow: View {
+    let note: BookNote
+    let onEdit: () -> Void
+    let onDelete: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Text(note.pageLabel)
+                .font(Theme.display(17, 600))
+                .foregroundStyle(Theme.cover)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(width: 56, alignment: .leading)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(note.text)
+                    .font(Theme.body(17))
+                    .lineSpacing(5)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 580, alignment: .leading)
+                Text(DateText.long(note.date)).font(Theme.body(14)).foregroundStyle(Theme.muted)
+            }
+            Spacer(minLength: 0)
+            MoreMenu { actions }.opacity(isHovered ? 1 : 0)
+        }
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .contextMenu { actions }
+    }
+
+    @ViewBuilder private var actions: some View {
+        Button("Bearbeiten", action: onEdit)
+        Divider()
+        Button("Löschen …", role: .destructive, action: onDelete)
     }
 }

@@ -192,7 +192,7 @@ struct BookEditor: View {
                 }
                 dismiss()
             }
-            Button("Abbrechen", role: .cancel) {}
+            Button("Abbrechen", role: .cancel) {}.keyboardShortcut(.defaultAction)
         } message: {
             Text("Die Datei landet im Papierkorb.")
         }

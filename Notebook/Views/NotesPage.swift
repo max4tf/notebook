@@ -44,7 +44,7 @@ struct NotesPage: View {
                     store.deleteNote(id)
                 }
             }
-            Button("Abbrechen", role: .cancel) {}
+            Button("Abbrechen", role: .cancel) {}.keyboardShortcut(.defaultAction)
         } message: {
             Text("Die Datei landet im Papierkorb.")
         }
@@ -75,7 +75,7 @@ struct NotesPage: View {
                     .textFieldStyle(.plain)
                     .font(Theme.display(30))
                     .accessibilityLabel("Titel")
-                Button("Löschen") { isDeleting = true }.buttonStyle(TextButton())
+                MoreMenu { Button("Notiz löschen …", role: .destructive) { isDeleting = true } }
             }
             Text("Geändert am \(DateText.long(note.modified))").font(Theme.body(14)).foregroundStyle(Theme.muted).padding(.bottom, 20)
             PaperEditor(placeholder: "Schreib los", text: Binding(

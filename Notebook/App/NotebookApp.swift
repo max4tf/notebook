@@ -31,14 +31,12 @@ struct NotebookApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var app: AppModel
     @State private var store: NotebookStore
-    @State private var sync: NotesSync
     private let updater = UpdateChecker.shared
 
     init() {
         let store = NotebookStore()
         AppDelegate.store = store
         _store = State(initialValue: store)
-        _sync = State(initialValue: NotesSync(store: store))
         _app = State(initialValue: AppModel())
     }
 
@@ -47,18 +45,16 @@ struct NotebookApp: App {
             RootView()
                 .environment(app)
                 .environment(store)
-                .environment(sync)
                 .environment(updater)
                 .frame(minWidth: 1060, minHeight: 640)
                 .task {
                     guard !store.isLoaded else { return }
                     await store.openSavedFolder()
-                    sync.schedule(after: 1)
-                    await updater.checkOnLaunch()
+                    updater.startAutomaticChecks()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     Task { await store.reload(force: false) }
-                    sync.schedule(after: 0.5)
+                    updater.checkIfDue()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
                     store.flush()
