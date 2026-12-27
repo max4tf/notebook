@@ -1,0 +1,150 @@
+import Foundation
+
+enum FileFormat {
+    static func encode(_ book: Book) -> String {
+        var head = [
+            "id: \(book.id.uuidString)",
+            "autor: \(oneLine(book.author))",
+            "status: \(book.isReading ? "lese ich gerade" : "gelesen")"
+        ]
+        if let cover = book.cover { head.append("cover: \(cover)") }
+        head.append("erstellt: \(DateText.file(book.created))")
+        head += book.extra
+        var text = frontmatter(head) + "# \(oneLine(book.title))\n"
+        for note in book.notes {
+            let page = note.page.isEmpty ? "" : "Seite \(oneLine(note.page)) | "
+            text += "\n## \(page)\(DateText.file(note.date))\n\(escape(note.text))\n"
+        }
+        return text
+    }
+
+    static func decodeBook(_ raw: String, fallbackTitle: String) -> (book: Book, hasID: Bool) {
+        let (head, body) = split(raw)
+        var book = Book(title: fallbackTitle)
+        var hasID = false
+        for (key, value, line) in head {
+            switch key {
+            case "id":
+                if let id = UUID(uuidString: value) {
+                    book.id = id
+                    hasID = true
+                }
+            case "autor": book.author = value
+            case "status": book.isReading = !value.lowercased().hasPrefix("gelesen")
+            case "cover": book.cover = value.isEmpty ? nil : (value as NSString).lastPathComponent
+            case "erstellt": book.created = DateText.parse(value) ?? book.created
+            default: book.extra.append(line)
+            }
+        }
+        var titleFound = false
+        var current: BookNote?
+        var lines: [String] = []
+
+        func close() {
+            let text = unescape(lines)
+            lines = []
+            if var note = current {
+                note.text = note.text.isEmpty ? text : (text.isEmpty ? note.text : note.text + "\n" + text)
+                book.notes.append(note)
+            } else if !text.isEmpty {
+                book.notes.append(BookNote(date: book.created, text: text))
+            }
+            current = nil
+        }
+
+        for line in body {
+            if !titleFound, line.hasPrefix("# ") {
+                let title = line.dropFirst(2).trimmingCharacters(in: .whitespaces)
+                if !title.isEmpty { book.title = title }
+                titleFound = true
+            } else if line.hasPrefix("## ") {
+                close()
+                current = heading(String(line.dropFirst(3)), created: book.created)
+            } else {
+                lines.append(line)
+            }
+        }
+        close()
+        return (book, hasID)
+    }
+
+    static func encode(_ note: Note) -> String {
+        frontmatter(["id: \(note.id.uuidString)"] + note.extra) + "# \(oneLine(note.title))\n\n\(note.text)\n"
+    }
+
+    static func decodeNote(_ raw: String, fallbackTitle: String, modified: Date) -> (note: Note, hasID: Bool) {
+        let (head, body) = split(raw)
+        var note = Note(title: fallbackTitle, modified: modified)
+        var hasID = false
+        for (key, value, line) in head {
+            if key == "id", let id = UUID(uuidString: value) {
+                note.id = id
+                hasID = true
+            } else {
+                note.extra.append(line)
+            }
+        }
+        var lines = body
+        while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
+        if let first = lines.first, first == "#" || first.hasPrefix("# ") {
+            note.title = first.dropFirst().trimmingCharacters(in: .whitespaces)
+            lines.removeFirst()
+            if lines.first?.isEmpty == true { lines.removeFirst() }
+        }
+        if lines.last?.isEmpty == true { lines.removeLast() }
+        note.text = lines.joined(separator: "\n")
+        return (note, hasID)
+    }
+
+    static func fileName(_ title: String) -> String {
+        let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters).union(.newlines)
+        var name = title.components(separatedBy: forbidden).joined(separator: " ")
+            .split(separator: " ").joined(separator: " ")
+        while name.hasPrefix(".") { name.removeFirst() }
+        name = String(name.prefix(80)).trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? "Ohne Titel" : name
+    }
+
+    private static func heading(_ text: String, created: Date) -> BookNote {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        let pattern = /^(?:(?:Seite|S\.)\s*(.+?)\s*(?:\||$)\s*)?(\d{1,2}\.\d{1,2}\.\d{4})?$/
+        if !trimmed.isEmpty, let match = trimmed.wholeMatch(of: pattern) {
+            let date = match.output.2.flatMap { DateText.parse(String($0)) }
+            return BookNote(page: match.output.1.map(String.init) ?? "", date: date ?? created, text: "")
+        }
+        return BookNote(date: created, text: trimmed)
+    }
+
+    private static func frontmatter(_ lines: [String]) -> String {
+        "---\n" + lines.joined(separator: "\n") + "\n---\n"
+    }
+
+    private static func split(_ raw: String) -> (head: [(String, String, String)], body: [String]) {
+        var lines = raw.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        guard lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") else { return ([], lines) }
+        let head = lines[1..<end].map { line -> (String, String, String) in
+            let parts = line.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            let key = parts[0].trimmingCharacters(in: .whitespaces).lowercased()
+            let value = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
+            return (key, value, line)
+        }
+        lines.removeSubrange(0...end)
+        return (head, lines)
+    }
+
+    private static func oneLine(_ text: String) -> String {
+        text.components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func escape(_ text: String) -> String {
+        text.components(separatedBy: "\n").map { line in
+            line.drop { $0 == "\\" }.hasPrefix("#") ? "\\" + line : line
+        }.joined(separator: "\n")
+    }
+
+    private static func unescape(_ lines: [String]) -> String {
+        lines.map { line in
+            line.hasPrefix("\\") && line.drop { $0 == "\\" }.hasPrefix("#") ? String(line.dropFirst()) : line
+        }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}

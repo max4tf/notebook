@@ -1,0 +1,305 @@
+import AppKit
+import Foundation
+import Observation
+
+@Observable
+@MainActor
+final class NotebookStore {
+    private struct FileState {
+        var url: URL
+        var raw: String
+    }
+
+    private(set) var folder: Folder?
+    private(set) var books: [Book] = []
+    private(set) var notes: [Note] = []
+    private(set) var unreadable: [String] = []
+    private(set) var isUploaded = true
+    private(set) var isLoaded = false
+    var errorText: String?
+
+    @ObservationIgnored var onChange: (() -> Void)?
+    @ObservationIgnored var onDelete: ((UUID) -> Void)?
+    @ObservationIgnored private var files: [UUID: FileState] = [:]
+    @ObservationIgnored private var dirty: Set<UUID> = []
+    @ObservationIgnored private var signature = ""
+    @ObservationIgnored private var revision = 0
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var watchTask: Task<Void, Never>?
+    @ObservationIgnored private var isReloading = false
+
+    static let folderKey = "ordner"
+
+    func openSavedFolder() async {
+        guard let path = UserDefaults.standard.string(forKey: Self.folderKey) else {
+            isLoaded = true
+            return
+        }
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            errorText = "Der Ordner „\(url.lastPathComponent)“ wurde nicht gefunden. Wähle ihn neu aus."
+            isLoaded = true
+            return
+        }
+        await open(url)
+    }
+
+    func open(_ root: URL, remember: Bool = true) async {
+        flush()
+        guard dirty.isEmpty else { return }
+        let folder = Folder(root: root)
+        do {
+            try folder.prepare()
+        } catch {
+            errorText = "Der Ordner lässt sich nicht öffnen: \(error.localizedDescription)"
+            isLoaded = true
+            return
+        }
+        self.folder = folder
+        files = [:]
+        books = []
+        notes = []
+        signature = ""
+        if remember { UserDefaults.standard.set(root.path, forKey: Self.folderKey) }
+        await reload(force: true)
+        isLoaded = true
+        watch()
+    }
+
+    func markLoaded() { isLoaded = true }
+
+    private func watch() {
+        watchTask?.cancel()
+        watchTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(4))
+                await self?.reload(force: false)
+            }
+        }
+    }
+
+    func reload(force: Bool) async {
+        guard let folder, dirty.isEmpty, !isReloading else { return }
+        isReloading = true
+        defer { isReloading = false }
+        let known = signature
+        let started = revision
+        let result = await Task.detached { () -> (Folder.Snapshot?, String, Bool) in
+            let uploaded = folder.isInCloud ? folder.isUploaded() : true
+            let current = folder.signature()
+            guard force || current != known else { return (nil, current, uploaded) }
+            let snapshot = folder.load()
+            return (snapshot, folder.signature(), uploaded)
+        }.value
+        guard self.folder?.root == folder.root else { return }
+        isUploaded = result.2
+        guard let snapshot = result.0, started == revision, dirty.isEmpty else { return }
+        apply(snapshot)
+        signature = result.1
+        onChange?()
+    }
+
+    private func apply(_ snapshot: Folder.Snapshot) {
+        let oldBooks = Dictionary(uniqueKeysWithValues: books.map { ($0.id, $0) })
+        var state: [UUID: FileState] = [:]
+        books = snapshot.books.map { entry in
+            var book = entry.item
+            state[book.id] = FileState(url: entry.url, raw: entry.raw)
+            var candidates = oldBooks[book.id]?.notes ?? []
+            for index in book.notes.indices {
+                if let match = candidates.firstIndex(where: { $0.sameContent(as: book.notes[index]) }) {
+                    book.notes[index].id = candidates.remove(at: match).id
+                }
+            }
+            return book
+        }.sorted { ($0.created, $0.title) > ($1.created, $1.title) }
+        notes = snapshot.notes.map { entry in
+            state[entry.item.id] = FileState(url: entry.url, raw: entry.raw)
+            return entry.item
+        }.sorted { $0.modified > $1.modified }
+        files = state
+        unreadable = snapshot.unreadable
+    }
+
+    func book(_ id: UUID?) -> Book? { books.first { $0.id == id } }
+    func note(_ id: UUID?) -> Note? { notes.first { $0.id == id } }
+
+    func put(_ book: Book) {
+        if let index = books.firstIndex(where: { $0.id == book.id }) {
+            guard books[index] != book else { return }
+            books[index] = book
+        } else {
+            books.insert(book, at: 0)
+        }
+        touch(book.id)
+    }
+
+    func put(_ note: Note) {
+        var note = note
+        if let index = notes.firstIndex(where: { $0.id == note.id }) {
+            guard notes[index] != note else { return }
+            note.modified = .now
+            notes[index] = note
+        } else {
+            notes.insert(note, at: 0)
+        }
+        touch(note.id)
+    }
+
+    func editBook(_ id: UUID, _ change: (inout Book) -> Void) {
+        guard var book = book(id) else { return }
+        change(&book)
+        put(book)
+    }
+
+    func editNote(_ id: UUID, _ change: (inout Note) -> Void) {
+        guard var note = note(id) else { return }
+        change(&note)
+        put(note)
+    }
+
+    func deleteBook(_ id: UUID) {
+        guard let book = book(id), trash(id) else { return }
+        if let cover = book.cover { trashCover(cover) }
+        books.removeAll { $0.id == id }
+        onDelete?(id)
+        onChange?()
+    }
+
+    func deleteNote(_ id: UUID) {
+        guard note(id) != nil, trash(id) else { return }
+        notes.removeAll { $0.id == id }
+        onDelete?(id)
+        onChange?()
+    }
+
+    private func trash(_ id: UUID) -> Bool {
+        revision += 1
+        dirty.remove(id)
+        guard let state = files[id] else { return true }
+        do {
+            if FileManager.default.fileExists(atPath: state.url.path) {
+                try FileManager.default.trashItem(at: state.url, resultingItemURL: nil)
+            }
+            files[id] = nil
+            return true
+        } catch {
+            errorText = "Löschen hat nicht geklappt: \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    private func trashCover(_ name: String) {
+        guard let folder else { return }
+        try? FileManager.default.trashItem(at: folder.covers.appendingPathComponent(name), resultingItemURL: nil)
+    }
+
+    func coverURL(_ book: Book) -> URL? {
+        guard let folder, let cover = book.cover else { return nil }
+        return folder.covers.appendingPathComponent(cover)
+    }
+
+    func setCover(_ data: Data, for id: UUID) {
+        guard let folder, let book = book(id) else { return }
+        guard let jpeg = Self.jpeg(from: data) else {
+            errorText = "Dieses Bild lässt sich nicht lesen. Nimm ein JPG, PNG oder HEIC."
+            return
+        }
+        let name = "\(FileFormat.fileName(book.title)) \(UUID().uuidString.prefix(6)).jpg"
+        do {
+            try jpeg.write(to: folder.covers.appendingPathComponent(name), options: .atomic)
+        } catch {
+            errorText = "Das Cover konnte nicht gespeichert werden: \(error.localizedDescription)"
+            return
+        }
+        if let old = book.cover { trashCover(old) }
+        editBook(id) { $0.cover = name }
+    }
+
+    static func jpeg(from data: Data) -> Data? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 1200
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { return nil }
+        return NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.85])
+    }
+
+    private func touch(_ id: UUID) {
+        revision += 1
+        dirty.insert(id)
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            self?.flush()
+        }
+    }
+
+    func flush() {
+        saveTask?.cancel()
+        guard let folder, !dirty.isEmpty else { return }
+        for id in dirty {
+            do {
+                if let book = book(id) {
+                    try save(id, text: FileFormat.encode(book), title: book.title, directory: folder.books, folder: folder)
+                } else if let note = note(id) {
+                    try save(id, text: FileFormat.encode(note), title: note.displayTitle, directory: folder.notes, folder: folder)
+                }
+                dirty.remove(id)
+            } catch {
+                errorText = "Speichern hat nicht geklappt: \(error.localizedDescription)"
+            }
+        }
+        revision += 1
+        if dirty.isEmpty {
+            signature = signatureAfterSave(folder)
+            if folder.isInCloud { isUploaded = false }
+            onChange?()
+        }
+    }
+
+    @ObservationIgnored private var needsReload = false
+
+    private func signatureAfterSave(_ folder: Folder) -> String {
+        if needsReload {
+            needsReload = false
+            return ""
+        }
+        let current = folder.signature()
+        let expected = Set(files.values.map(\.url.lastPathComponent))
+        let present = Set((folder.markdownFiles(in: folder.books) + folder.markdownFiles(in: folder.notes)).map(\.lastPathComponent))
+        return present.subtracting(expected).isEmpty ? current : ""
+    }
+
+    private func save(_ id: UUID, text: String, title: String, directory: URL, folder: Folder) throws {
+        guard let state = files[id] else {
+            let url = folder.freeURL(for: title, in: directory)
+            try folder.write(text, to: url)
+            files[id] = FileState(url: url, raw: text)
+            return
+        }
+        if FileManager.default.fileExists(atPath: state.url.path) {
+            guard let onDisk = folder.read(state.url) else { throw CocoaError(.fileReadUnknown) }
+            if onDisk != state.raw, onDisk != text {
+                let copy = folder.freeURL(for: title, in: directory, suffix: " (Konflikt)")
+                try folder.write(onDisk, to: copy)
+                needsReload = true
+            }
+        }
+        try folder.write(text, to: state.url)
+        files[id] = FileState(url: state.url, raw: text)
+        let target = folder.freeURL(for: title, in: directory, current: state.url)
+        let base = FileFormat.fileName(title)
+        let currentName = state.url.deletingPathExtension().lastPathComponent
+        let suffix = currentName.hasPrefix(base) ? currentName.dropFirst(base.count) : "x"
+        let alreadyFits = suffix.isEmpty || (suffix.first == " " && Int(suffix.dropFirst()) != nil)
+        if !alreadyFits, target != state.url, (try? folder.move(state.url, to: target)) != nil {
+            files[id] = FileState(url: target, raw: text)
+        }
+    }
+}

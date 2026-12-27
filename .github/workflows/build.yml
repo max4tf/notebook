@@ -1,0 +1,84 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode auswählen
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app || true
+
+      - name: Projekt erzeugen
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Version bestimmen
+        id: version
+        run: echo "value=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - name: App bauen
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Notebook.xcodeproj \
+            -scheme Notebook \
+            -configuration Release \
+            -destination "generic/platform=macOS" \
+            -derivedDataPath build \
+            MARKETING_VERSION="${{ steps.version.outputs.value }}" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGN_STYLE=Manual \
+            build 2>&1 | tee build.log | grep -E "error:|warning: |BUILD" 
+          codesign --force --deep -s - build/Build/Products/Release/Notebook.app
+
+      - name: Selbsttest
+        run: build/Build/Products/Release/Notebook.app/Contents/MacOS/Notebook --selftest
+
+      - name: Ansichten prüfen
+        run: |
+          mkdir -p shots
+          build/Build/Products/Release/Notebook.app/Contents/MacOS/Notebook --screenshots "$PWD/shots"
+          ls -la shots
+
+      - name: Ansichten speichern
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ansichten
+          path: shots
+
+      - name: DMG erstellen
+        run: |
+          mkdir -p dmg
+          cp -R build/Build/Products/Release/Notebook.app dmg/
+          ln -s /Applications dmg/Programme
+          hdiutil create -volname Notebook -srcfolder dmg -ov -format UDZO Notebook.dmg
+
+      - name: Neue Version veröffentlichen
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.value }}
+          name: Notebook ${{ steps.version.outputs.value }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          make_latest: true
+          files: Notebook.dmg

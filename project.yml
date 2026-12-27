@@ -1,0 +1,36 @@
+name: Notebook
+options:
+  bundleIdPrefix: de.elou
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Notebook:
+    type: application
+    platform: macOS
+    sources:
+      - Notebook
+    scheme: {}
+    info:
+      path: Notebook/Info.plist
+      properties:
+        CFBundleDisplayName: Notebook
+        CFBundleDevelopmentRegion: de
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSApplicationCategoryType: public.app-category.productivity
+        NSAppleEventsUsageDescription: "Notebook gleicht deine Bücher und Notizen mit dem Ordner ab, den du in Apple Notizen auswählst."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.elou.notebook
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: NO
+        ARCHS: arm64
+        ONLY_ACTIVE_ARCH: NO

@@ -1,0 +1,9 @@
+.DS_Store
+build/
+dmg/
+*.dmg
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+Notebook/Info.plist
