@@ -107,7 +107,7 @@ enum FileFormat {
 
     private static func heading(_ text: String, created: Date) -> BookNote {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
-        let pattern = /^(?:(?:Seite|S\.)\s*(.+?)\s*(?:\||$)\s*)?(\d{1,2}\.\d{1,2}\.\d{4})?$/
+        let pattern = #/^(?:(?:Seite|S\.)\s*(.+?)\s*(?:\||$)\s*)?(\d{1,2}\.\d{1,2}\.\d{4})?$/#
         if !trimmed.isEmpty, let match = trimmed.wholeMatch(of: pattern) {
             let date = match.output.2.flatMap { DateText.parse(String($0)) }
             return BookNote(page: match.output.1.map(String.init) ?? "", date: date ?? created, text: "")

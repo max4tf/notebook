@@ -214,7 +214,7 @@ final class NotesSync {
     }
 
     private func syncItem(_ id: UUID, folderID: String, remote: [String: RemoteNote]) async throws {
-        guard var html = html(id) else { return }
+        guard var html = self.html(id) else { return }
         if let note = store.note(id), note.title.isEmpty, note.text.isEmpty { return }
 
         guard let link = saved?.links[id.uuidString] else {
