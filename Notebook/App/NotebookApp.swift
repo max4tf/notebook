@@ -20,6 +20,7 @@ enum Main {
         Theme.registerFonts()
         let arguments = CommandLine.arguments
         if arguments.contains("--selftest") { SelfTest.run() }
+        if arguments.contains("--selftest-notizen") { SelfTest.runAppleNotes() }
         if let index = arguments.firstIndex(of: "--screenshots"), arguments.indices.contains(index + 1) {
             Screenshots.run(to: URL(fileURLWithPath: arguments[index + 1], isDirectory: true))
         }
@@ -49,7 +50,7 @@ struct NotebookApp: App {
                 .environment(store)
                 .environment(sync)
                 .environment(updater)
-                .frame(minWidth: 980, minHeight: 640)
+                .frame(minWidth: 1060, minHeight: 640)
                 .task {
                     guard !store.isLoaded else { return }
                     await store.openSavedFolder()

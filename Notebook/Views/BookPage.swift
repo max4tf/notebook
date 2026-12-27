@@ -43,7 +43,7 @@ struct BookPage: View {
                         .padding(.leading, -8)
                         .padding(.top, 10)
                 }
-                .padding(EdgeInsets(top: 20, leading: 32, bottom: 24, trailing: 40))
+                .padding(EdgeInsets(top: 20, leading: 32, bottom: 24, trailing: 36))
             }
             .scrollIndicators(.never)
         } right: {
@@ -97,7 +97,7 @@ struct BookPage: View {
                 .foregroundStyle(Theme.cover)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .frame(width: 64, alignment: .leading)
+                .frame(width: 56, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 Text(note.text)
                     .font(Theme.body(17))
@@ -106,7 +106,7 @@ struct BookPage: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 580, alignment: .leading)
                 HStack(spacing: 4) {
-                    Text(DateText.long(note.date)).font(Theme.body(14)).foregroundStyle(Theme.muted).padding(.trailing, 6)
+                    Text(DateText.long(note.date)).font(Theme.body(14)).lineLimit(1).fixedSize().foregroundStyle(Theme.muted).padding(.trailing, 6)
                     Button("Bearbeiten") {
                         editing = note.id
                         app.drafts[book.id] = note.text
@@ -114,6 +114,7 @@ struct BookPage: View {
                     }
                     Button("Löschen") { deleting = note }
                 }
+                .fixedSize()
                 .buttonStyle(TextButton(size: 14, height: 30))
             }
         }

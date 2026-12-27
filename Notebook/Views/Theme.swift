@@ -37,7 +37,8 @@ struct FilledButton: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.body(15, 600))
+            .lineLimit(1)
+                        .font(Theme.body(15, 600))
             .foregroundStyle(.white)
             .padding(.horizontal, 20)
             .frame(minHeight: height)
@@ -52,7 +53,8 @@ struct OutlineButton: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.body(15, 600))
+            .lineLimit(1)
+                        .font(Theme.body(15, 600))
             .foregroundStyle(Theme.cover)
             .padding(.horizontal, 20)
             .frame(minHeight: height)
@@ -68,7 +70,8 @@ struct TextButton: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.body(size, 600))
+            .lineLimit(1)
+                        .font(Theme.body(size, 600))
             .foregroundStyle(Theme.cover)
             .padding(.horizontal, 8)
             .frame(minHeight: height)
@@ -128,9 +131,16 @@ struct Spread<Left: View, Right: View>: View {
     @ViewBuilder let right: Right
 
     var body: some View {
+        GeometryReader { geometry in
+            pages(width: geometry.size.width < 860 ? 288 : leftWidth)
+        }
+        .padding(EdgeInsets(top: 28, leading: 24, bottom: 28, trailing: 28))
+    }
+
+    private func pages(width: CGFloat) -> some View {
         HStack(spacing: 0) {
             left
-                .frame(width: leftWidth)
+                .frame(width: width)
                 .frame(maxHeight: .infinity, alignment: .top)
                 .background {
                     Color.white.overlay(alignment: .trailing) {
@@ -143,7 +153,6 @@ struct Spread<Left: View, Right: View>: View {
                 .background(DotPaper())
                 .clipShape(UnevenRoundedRectangle(bottomTrailingRadius: 6, topTrailingRadius: 6))
         }
-        .padding(EdgeInsets(top: 28, leading: 24, bottom: 28, trailing: 28))
     }
 }
 

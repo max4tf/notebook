@@ -61,5 +61,6 @@ enum DateText {
 
     static func file(_ date: Date) -> String { formatter("dd.MM.yyyy").string(from: date) }
     static func long(_ date: Date) -> String { formatter("d. MMMM yyyy").string(from: date) }
+    static func time(_ date: Date) -> String { formatter("HH:mm").string(from: date) }
     static func parse(_ text: String) -> Date? { formatter("dd.MM.yyyy").date(from: text) }
 }

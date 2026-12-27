@@ -75,6 +75,57 @@ enum SelfTest {
         exit(1)
     }
 
+    static func runAppleNotes() -> Never {
+        Task {
+            do {
+                try await appleNotes()
+            } catch {
+                check(false, "Apple Notizen: \(error.localizedDescription)")
+            }
+            exit(failures == 0 ? 0 : 1)
+        }
+        RunLoop.main.run()
+        exit(1)
+    }
+
+    private static func appleNotes() async throws {
+        let bridge = AppleNotesBridge()
+        let folder = try await bridge.createFolder("Notebook-Test")
+        check(try await bridge.folders().contains { $0.id == folder.id }, "Echt: Ordner angelegt")
+        let root = temporary()
+        let store = NotebookStore()
+        await store.open(root, remember: false)
+        let book = Book(title: "Momo", author: "Ende", notes: [BookNote(page: "4", text: "Zeit & <Blumen>\n\nzweiter Absatz")])
+        let note = Note(title: "Idee", text: "eins\n\nzwei")
+        store.put(book)
+        store.put(note)
+        let sync = NotesSync(store: store, bridge: bridge, stateURL: root.appendingPathComponent("s.json"))
+        await sync.connect(folder)
+        check(sync.errorText == nil, "Echt: Abgleich \(sync.errorText ?? "")")
+        var list = try await bridge.list(folder: folder.id)
+        check(Set(list.map(\.name)) == ["Momo", "Idee"], "Echt: Titel \(list.map(\.name))")
+        for item in list { print("TEXT " + (try await bridge.detail(item.id).text.debugDescription)) }
+        await sync.sync()
+        let after = try await bridge.list(folder: folder.id)
+        check(after.map(\.modified).sorted() == list.map(\.modified).sorted(), "Echt: zweiter Abgleich ändert nichts")
+        if let idea = list.first(where: { $0.name == "Idee" }) {
+            _ = try await bridge.update(idea.id, html: "<h1>Idee</h1><div>eins</div><div><br></div><div>drei</div>")
+            await sync.sync()
+            check(store.note(note.id)?.text == "eins\n\ndrei", "Echt: Änderung kommt zurück \(store.note(note.id)?.text.debugDescription ?? "")")
+        }
+        store.editBook(book.id) { $0.notes.append(BookNote(page: "9", text: "neu")) }
+        await sync.sync()
+        list = try await bridge.list(folder: folder.id)
+        if let momo = list.first(where: { $0.name == "Momo" }) {
+            check(try await bridge.detail(momo.id).text.contains("neu"), "Echt: Buch aktualisiert")
+        }
+        check(store.book(book.id)?.notes.count == 2 && store.notes.count == 1, "Echt: keine Doppelten")
+        store.deleteBook(book.id)
+        await sync.sync()
+        check(try await bridge.list(folder: folder.id).count == 1, "Echt: Löschen")
+        try? FileManager.default.removeItem(at: root)
+    }
+
     private static func temporary() -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("notebook-\(UUID().uuidString)", isDirectory: true)
     }
@@ -258,10 +309,10 @@ enum Screenshots {
         store.put(Note(title: "Buchideen", text: "Für den Sommer\nReclam-Regal durchsehen"))
         store.put(Note(title: "Zitate sammeln", text: "Schöne Sätze sofort aufschreiben, mit Seitenzahl.\n\nBeim zweiten Lesen vergleichen, was mir jetzt auffällt."))
         await shot("3-buecher")
-        await shot("4-buecher-klein", size: NSSize(width: 980, height: 640))
+        await shot("4-buecher-klein", size: NSSize(width: 1060, height: 640))
         app.openBook = store.books.first?.id
         await shot("5-buch")
-        await shot("6-buch-klein", size: NSSize(width: 980, height: 640))
+        await shot("6-buch-klein", size: NSSize(width: 1060, height: 640))
         app.section = .notes
         await shot("7-notizen")
         app.section = .storage

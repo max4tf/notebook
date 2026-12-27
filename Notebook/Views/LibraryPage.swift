@@ -134,7 +134,7 @@ struct BookEditor: View {
                         CoverView(book: book)
                     } else {
                         VStack(spacing: 8) {
-                            Image(systemName: "photo").font(.system(size: 30)).foregroundStyle(Theme.cover)
+                            Image(systemName: "photo").symbolRenderingMode(.monochrome).font(.system(size: 30)).foregroundStyle(Theme.cover)
                             Text("Cover hochladen").font(Theme.body(15, 600))
                             Text("Bild hierher ziehen oder klicken").font(Theme.body(14)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                         }

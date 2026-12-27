@@ -56,6 +56,14 @@ jobs:
       - name: Selbsttest
         run: build/Build/Products/Release/Notebook.app/Contents/MacOS/Notebook --selftest
 
+      - name: Echte Notizen-App
+        if: github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          open -a Notes; sleep 15
+          build/Build/Products/Release/Notebook.app/Contents/MacOS/Notebook --selftest-notizen
+
       - name: Ansichten prüfen
         if: github.event_name == 'workflow_dispatch'
         run: |

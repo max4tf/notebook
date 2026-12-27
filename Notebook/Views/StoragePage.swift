@@ -17,7 +17,7 @@ struct StoragePage: View {
                 Text("Speicherort").font(Theme.display(40)).padding(.bottom, 28)
                 section {
                     Text(store.folder?.isInCloud == true ? "Dein Ordner in iCloud Drive" : "Dein Ordner auf diesem Mac").font(Theme.display(22))
-                    Text("Jedes Buch und jede Notiz ist eine eigene Textdatei. Du kannst sie auch auf dem iPhone in der App „Dateien“ öffnen. Änderungen erscheinen hier von selbst.")
+                    Text("Jedes Buch und jede Notiz ist eine eigene Textdatei. \(store.folder?.isInCloud == true ? "Du kannst sie auch auf dem iPhone in der App „Dateien“ öffnen. " : "")Änderungen erscheinen hier von selbst.")
                         .lineSpacing(3).foregroundStyle(Theme.muted)
                     Text(path).font(Theme.body(15, 600)).textSelection(.enabled)
                     HStack(spacing: 12) {
@@ -69,7 +69,7 @@ struct StoragePage: View {
             if let error = sync.errorText {
                 Text(error).font(Theme.body(15, 600)).textSelection(.enabled)
             } else if let date = sync.lastSync {
-                Text("Zuletzt abgeglichen um \(date.formatted(date: .omitted, time: .shortened)) Uhr").foregroundStyle(Theme.muted)
+                Text("Zuletzt abgeglichen um \(DateText.time(date)) Uhr").foregroundStyle(Theme.muted)
             }
             HStack(spacing: 12) {
                 Button(sync.isSyncing ? "Gleicht ab …" : "Jetzt abgleichen") { Task { await sync.sync() } }

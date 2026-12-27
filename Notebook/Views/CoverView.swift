@@ -67,7 +67,7 @@ struct DrawnCover: View {
 
     private var look: Look {
         let value = seed.unicodeScalars.reduce(UInt32(7)) { ($0 &* 31) &+ $1.value }
-        return Self.looks[Int(value % UInt32(Self.looks.count))]
+        return Self.looks[Int(((value &* 2_654_435_761) >> 16) % UInt32(Self.looks.count))]
     }
 
     var body: some View {
