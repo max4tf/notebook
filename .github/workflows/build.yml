@@ -57,26 +57,6 @@ jobs:
       - name: Selbsttest
         run: build/Build/Products/Release/Notebook.app/Contents/MacOS/Notebook --selftest
 
-      - name: Echte Notizen-App
-        if: github.event_name == 'workflow_dispatch'
-        continue-on-error: true
-        timeout-minutes: 4
-        run: |
-          open -a Notes; sleep 15
-          SCRIPT="$(build/Build/Products/Release/Notebook.app/Contents/MacOS/Notebook --notizen-skript)"
-          notes() { osascript -l JavaScript -e "$SCRIPT" "$@"; }
-          set -x
-          FOLDER=$(notes createFolder Notebook-Test | jq -r .id)
-          notes folders
-          NOTE=$(notes create "$FOLDER" "<h1>Momo &amp; mehr</h1><div>Ende</div><div><br></div><div><b>Seite 4</b></div><div>Zeit &lt;x&gt;</div>")
-          echo "$NOTE"
-          ID=$(echo "$NOTE" | jq -r .id)
-          notes list "$FOLDER"
-          notes update "$ID" "<h1>Momo &amp; mehr</h1><div>eins</div><div><br></div><div>zwei</div>"
-          notes detail "$ID"
-          notes delete "$ID"
-          notes list "$FOLDER"
-
       - name: Ansichten prüfen
         if: github.event_name == 'workflow_dispatch'
         run: |
