@@ -1,6 +1,6 @@
 # Notebook
 
-Notizbuch für gelesene Bücher und normale Notizen. SwiftUI, ab macOS 15, Apple Silicon.
+Notizbuch für gelesene Bücher und normale Notizen. SwiftUI, ab macOS 15.
 
 ## Installieren
 

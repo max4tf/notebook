@@ -32,5 +32,5 @@ targets:
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
         ENABLE_HARDENED_RUNTIME: NO
-        ARCHS: arm64
+        ARCHS: "arm64 x86_64"
         ONLY_ACTIVE_ARCH: NO
