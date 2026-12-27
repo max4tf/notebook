@@ -85,9 +85,9 @@ struct Sidebar: View {
 
             Spacer(minLength: 20)
             storageButton
-            UpdateButton().padding(.top, 4)
+            UpdateButton()
         }
-        .padding(EdgeInsets(top: 0, leading: 20, bottom: 24, trailing: 34))
+        .padding(EdgeInsets(top: 0, leading: 20, bottom: 14, trailing: 34))
         .frame(width: 256)
         .frame(maxHeight: .infinity)
         .background(Theme.cover)
@@ -147,6 +147,7 @@ struct Sidebar: View {
 
 struct UpdateButton: View {
     @Environment(UpdateChecker.self) private var updater
+    @State private var isHovered = false
 
     var body: some View {
         Button {
@@ -156,24 +157,19 @@ struct UpdateButton: View {
                 Task { await updater.check(userInitiated: true) }
             }
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: isReady ? "arrow.down.circle.fill" : "arrow.triangle.2.circlepath")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Theme.band)
-                    .frame(width: 24)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(Theme.body(14, 600)).foregroundStyle(.white)
-                    Text(detail).font(Theme.body(13)).foregroundStyle(Theme.coverText)
-                }
+            Text(title)
+                .font(Theme.body(13, isReady ? 600 : 400))
+                .foregroundStyle(isReady ? Theme.band : Theme.coverText)
+                .underline(isHovered && !isBusy)
                 .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 48)
-            .contentShape(Rectangle())
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(isBusy)
+        .onHover { isHovered = $0 }
+        .help("Version \(updater.currentVersion)")
     }
 
     private var isReady: Bool {
@@ -192,15 +188,8 @@ struct UpdateButton: View {
         switch updater.state {
         case .checking: "Sucht …"
         case .downloading: "Lädt Update …"
-        case .ready: "Neu starten"
+        case .ready(let version): "Neu starten für \(version)"
         default: "Nach Updates prüfen"
-        }
-    }
-
-    private var detail: String {
-        switch updater.state {
-        case .downloading(let version), .ready(let version): "Version \(version)"
-        default: "Version \(updater.currentVersion)"
         }
     }
 }
