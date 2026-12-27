@@ -4,132 +4,243 @@ struct TodosPage: View {
     @Environment(AppModel.self) private var app
     @Environment(NotebookStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @FocusState private var isWriting: Bool
-    @State private var draft = ""
-    @State private var due: Date?
+    @State private var adding: Todo.Status?
     @State private var editing: UUID?
     @State private var deleting: Todo?
     @State private var isClearing = false
-    @State private var isPickingDay = false
-
-    private var open: [Todo] {
-        store.todos.enumerated().filter { !$0.element.isDone }.sorted {
-            ($0.element.due ?? .distantFuture, $0.offset) < ($1.element.due ?? .distantFuture, $1.offset)
-        }.map(\.element)
-    }
-
-    private var done: [Todo] {
-        store.todos.enumerated().filter(\.element.isDone).sorted {
-            ($0.element.doneOn ?? .distantPast, $0.offset) > ($1.element.doneOn ?? .distantPast, $1.offset)
-        }.map(\.element)
-    }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 28) {
-            openList
-            doneList.frame(width: 288)
-        }
-        .padding(EdgeInsets(top: 30, leading: 40, bottom: 24, trailing: 28))
-        .onAppear { isWriting = true }
-        .onChange(of: app.writeRequest) { isWriting = true }
-        .confirmationDialog("Dieses Todo löschen?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { todo in
-            Button("Löschen", role: .destructive) {
-                store.deleteTodos([todo.id])
-                if editing == todo.id { clear() }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Todos").font(Theme.display(32))
+                Spacer()
+                Button("Neues Todo") { add(.open) }.buttonStyle(FilledButton()).fixedSize()
             }
+            .padding(.bottom, 22)
+            HStack(alignment: .top, spacing: 16) {
+                ForEach(Todo.Status.allCases, id: \.self) { status in
+                    BoardColumn(
+                        status: status, todos: store.todos.filter { $0.status == status },
+                        adding: $adding, editing: $editing,
+                        onMove: move, onDelete: { deleting = $0 }, onClear: { isClearing = true }
+                    )
+                }
+            }
+        }
+        .padding(EdgeInsets(top: 30, leading: 40, bottom: 28, trailing: 40))
+        .onAppear { if app.writeRequest != app.handledRequest { add(.open) } }
+        .onChange(of: app.writeRequest) { add(.open) }
+        .confirmationDialog("Dieses Todo löschen?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { todo in
+            Button("Löschen", role: .destructive) { store.deleteTodos([todo.id]) }
             Button("Abbrechen", role: .cancel) {}.keyboardShortcut(.defaultAction)
         }
         .confirmationDialog("Alle erledigten Todos löschen?", isPresented: $isClearing) {
-            Button("Löschen", role: .destructive) { store.deleteTodos(Set(done.map(\.id))) }
+            Button("Löschen", role: .destructive) { store.deleteTodos(Set(store.todos.filter(\.isDone).map(\.id))) }
             Button("Abbrechen", role: .cancel) {}.keyboardShortcut(.defaultAction)
         }
     }
 
-    private var openList: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Todos").font(Theme.display(32))
-            Text(open.isEmpty ? "Nichts offen" : "\(open.count) offen").font(Theme.body(16)).foregroundStyle(Theme.muted).padding(.bottom, 18)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    if open.isEmpty {
-                        Text(done.isEmpty ? "Schreib unten dein erstes Todo." : "Alles erledigt.")
-                            .font(Theme.body(18)).foregroundStyle(Theme.muted).padding(.leading, 18).padding(.top, 10)
-                    }
-                    ForEach(open) { row($0) }
-                }
-                .padding(.bottom, 20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.leading, -14)
-            composer
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    private func add(_ status: Todo.Status) {
+        app.handledRequest = app.writeRequest
+        editing = nil
+        adding = status
     }
 
-    private var doneList: some View {
+    private func move(_ id: UUID, _ status: Todo.Status, _ target: UUID?) {
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) { store.moveTodo(id, to: status, before: target) }
+    }
+}
+
+private struct BoardColumn: View {
+    let status: Todo.Status
+    let todos: [Todo]
+    @Binding var adding: Todo.Status?
+    @Binding var editing: UUID?
+    let onMove: (UUID, Todo.Status, UUID?) -> Void
+    let onDelete: (Todo) -> Void
+    let onClear: () -> Void
+    @Environment(NotebookStore.self) private var store
+    @State private var isTargeted = false
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Erledigt").font(Theme.body(15, 600))
+            HStack(spacing: 8) {
+                Text(status.title).font(Theme.display(18, 600))
+                Text("\(todos.count)").font(Theme.body(15)).foregroundStyle(Theme.muted)
                 Spacer()
-                if !done.isEmpty {
-                    MoreMenu { Button("Alle erledigten löschen …", role: .destructive) { isClearing = true } }
+                if status == .done {
+                    if !todos.isEmpty { MoreMenu { Button("Alle erledigten löschen …", role: .destructive, action: onClear) } }
+                } else {
+                    Button {
+                        editing = nil
+                        adding = status
+                    } label: {
+                        Image(systemName: "plus").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.accent)
+                            .frame(width: 32, height: 28).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Todo hinzufügen")
+                    .accessibilityLabel("Todo zu \(status.title) hinzufügen")
                 }
             }
-            .padding(EdgeInsets(top: 14, leading: 20, bottom: 6, trailing: 12))
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if done.isEmpty { Text("Noch nichts abgehakt.").foregroundStyle(Theme.muted).padding(.leading, 12) }
-                    ForEach(done) { row($0) }
+            .frame(height: 28)
+            .padding(EdgeInsets(top: 14, leading: 18, bottom: 10, trailing: 10))
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack(spacing: 10) {
+                        if adding == status {
+                            TodoEditor(text: "", due: nil, saveTitle: "Hinzufügen", staysOpen: true) { text, due in
+                                store.addTodo(text, due: due, status: status)
+                            } onCancel: {
+                                adding = nil
+                            }
+                        }
+                        ForEach(todos) { card($0) }
+                        if todos.isEmpty, adding != status {
+                            Text(hint).font(Theme.body(15)).foregroundStyle(Theme.muted)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(EdgeInsets(top: 0, leading: 10, bottom: 12, trailing: 10))
+                    .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .top)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(EdgeInsets(top: 0, leading: 8, bottom: 14, trailing: 8))
+                .scrollIndicators(.never)
             }
         }
-        .card(radius: 22)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(isTargeted ? Theme.selected : Theme.column, in: RoundedRectangle(cornerRadius: 22))
+        .overlay { if isTargeted { RoundedRectangle(cornerRadius: 21).strokeBorder(Theme.accent, lineWidth: 2) } }
+        .dropDestination(for: String.self) { items, _ in drop(items, before: nil) } isTargeted: { isTargeted = $0 }
     }
 
-    private func row(_ todo: Todo) -> some View {
-        TodoRow(todo: todo) {
-            withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) { store.toggleTodo(todo.id) }
-        } onEdit: {
-            editing = todo.id
-            draft = todo.text
-            due = todo.due
-            isWriting = true
-        } onDelete: {
-            deleting = todo
+    private var hint: String {
+        switch status {
+        case .open: "Nichts offen."
+        case .doing: "Zieh hierher, woran du gerade arbeitest."
+        case .done: "Zieh hierher, was fertig ist."
         }
     }
 
-    private var composer: some View {
-        HStack(spacing: 8) {
-            TextField("", text: $draft)
-                .textFieldStyle(.plain)
-                .placeholder("Was steht an?", isShown: draft.isEmpty, color: Theme.muted)
-                .font(Theme.body(17))
-                .focused($isWriting)
-                .onSubmit(save)
-                .accessibilityLabel("Neues Todo")
-            Button { isPickingDay = true } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: "calendar")
-                    if let due { Text(DateText.due(due)) }
-                }
-                .font(Theme.body(15, 600))
-                .padding(.horizontal, 13)
-                .frame(height: 42)
-                .contentShape(Rectangle())
+    private func drop(_ items: [String], before target: UUID?) -> Bool {
+        guard let id = items.first.flatMap(UUID.init(uuidString:)), store.todos.contains(where: { $0.id == id }) else { return false }
+        onMove(id, status, target)
+        return true
+    }
+
+    @ViewBuilder private func card(_ todo: Todo) -> some View {
+        if editing == todo.id {
+            TodoEditor(text: todo.text, due: todo.due, saveTitle: "Speichern", staysOpen: false) { text, due in
+                store.editTodo(todo.id, text: text, due: due)
+                editing = nil
+            } onCancel: {
+                editing = nil
+            }
+        } else {
+            TodoCard(todo: todo) { onMove(todo.id, $0, nil) } onEdit: {
+                adding = nil
+                editing = todo.id
+            } onDelete: {
+                onDelete(todo)
+            }
+            .draggable(todo.id.uuidString) {
+                Text(todo.text).font(Theme.body(16)).foregroundStyle(Theme.ink).lineLimit(2)
+                    .padding(14).frame(width: 240, alignment: .leading)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .dropDestination(for: String.self) { items, _ in drop(items, before: todo.id) }
+        }
+    }
+}
+
+private struct TodoCard: View {
+    let todo: Todo
+    let onMove: (Todo.Status) -> Void
+    let onEdit: () -> Void
+    let onDelete: () -> Void
+    @State private var isHovered = false
+
+    private var isOverdue: Bool { !todo.isDone && (todo.due ?? .distantFuture) < Calendar.current.startOfDay(for: .now) }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 6) {
+            Button { onMove(todo.isDone ? .open : .done) } label: {
+                Image(systemName: todo.isDone ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 18))
+                    .foregroundStyle(todo.isDone ? Theme.muted : Theme.accent)
+                    .frame(width: 30, height: 30)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .fixedSize()
-            .help("Bis wann?")
-            .accessibilityLabel(due.map { "Fällig \(DateText.due($0))" } ?? "Fälligkeit wählen")
-            .popover(isPresented: $isPickingDay, arrowEdge: .top) {
-                VStack(spacing: 0) {
+            .accessibilityLabel(todo.isDone ? "Wieder öffnen: \(todo.text)" : "Abhaken: \(todo.text)")
+            VStack(alignment: .leading, spacing: 4) {
+                Text(todo.text)
+                    .font(Theme.body(16))
+                    .strikethrough(todo.isDone)
+                    .foregroundStyle(todo.isDone ? Theme.muted : Theme.ink)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let due = todo.due, !todo.isDone {
+                    Label(isOverdue ? "Überfällig: \(DateText.due(due))" : DateText.due(due), systemImage: "calendar")
+                        .font(Theme.body(13, isOverdue ? 600 : 400))
+                        .foregroundStyle(isOverdue ? Theme.accent : Theme.muted)
+                }
+            }
+            .padding(.top, 5)
+            Spacer(minLength: 0)
+            MoreMenu { actions }.opacity(isHovered ? 1 : 0)
+        }
+        .padding(EdgeInsets(top: 9, leading: 8, bottom: 12, trailing: 6))
+        .card(radius: 14)
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .contextMenu { actions }
+    }
+
+    @ViewBuilder private var actions: some View {
+        ForEach(Todo.Status.allCases.filter { $0 != todo.status }, id: \.self) { status in
+            Button("Nach „\(status.title)“") { onMove(status) }
+        }
+        Divider()
+        Button("Bearbeiten", action: onEdit)
+        Button("Löschen …", role: .destructive, action: onDelete)
+    }
+}
+
+private struct TodoEditor: View {
+    @State var text: String
+    @State var due: Date?
+    let saveTitle: String
+    let staysOpen: Bool
+    let onSave: (String, Date?) -> Void
+    let onCancel: () -> Void
+    @FocusState private var isFocused: Bool
+    @State private var isPickingDay = false
+
+    private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TextField("", text: $text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .placeholder("Was steht an?", isShown: text.isEmpty, color: Theme.muted)
+                .font(Theme.body(16))
+                .lineLimit(1...5)
+                .focused($isFocused)
+                .onSubmit(save)
+                .onExitCommand(perform: onCancel)
+                .accessibilityLabel("Todo")
+            Button { isPickingDay = true } label: {
+                Label(due.map(DateText.due) ?? "Datum", systemImage: "calendar").font(Theme.body(14, 600)).foregroundStyle(Theme.accent)
+                    .frame(height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $isPickingDay, arrowEdge: .bottom) {
+                VStack(spacing: 6) {
                     MonthCalendar(selected: due ?? Calendar.current.startOfDay(for: .now), marked: [], allowsAll: true) { picked in
                         due = picked
                         isPickingDay = false
-                        isWriting = true
                     }
                     if due != nil {
                         Button("Ohne Datum") {
@@ -142,92 +253,26 @@ struct TodosPage: View {
                 .padding(18)
                 .background(Theme.card)
             }
-            if editing != nil { Button("Abbrechen", action: clear).buttonStyle(TextButton(height: 42)) }
-            Button(editing == nil ? "Hinzufügen" : "Speichern", action: save)
-                .buttonStyle(FilledButton(height: 42))
-                .fixedSize()
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            HStack(spacing: 4) {
+                Button(saveTitle, action: save).buttonStyle(FilledButton(height: 36)).disabled(trimmed.isEmpty)
+                Button("Abbrechen", action: onCancel).buttonStyle(TextButton(height: 36))
+            }
+            .fixedSize()
         }
-        .padding(EdgeInsets(top: 8, leading: 19, bottom: 8, trailing: 8))
-        .card(radius: 29)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(Theme.accent, lineWidth: 1.5))
+        .onAppear { isFocused = true }
     }
 
     private func save() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) {
-            if let editing, store.todos.contains(where: { $0.id == editing }) {
-                store.editTodo(editing, text: text, due: due)
-            } else {
-                store.addTodo(text, due: due)
-            }
+        guard !trimmed.isEmpty else { return }
+        onSave(trimmed, due)
+        if staysOpen {
+            text = ""
+            due = nil
+            isFocused = true
         }
-        clear()
-        isWriting = true
     }
-
-    private func clear() {
-        editing = nil
-        draft = ""
-        due = nil
-    }
-}
-
-private struct TodoRow: View {
-    let todo: Todo
-    let onToggle: () -> Void
-    let onEdit: () -> Void
-    let onDelete: () -> Void
-    @State private var isHovered = false
-
-    private var isOverdue: Bool { (todo.due ?? .distantFuture) < Calendar.current.startOfDay(for: .now) }
-
-    private var detail: String? {
-        todo.due.map { isOverdue ? "Überfällig seit \(DateText.due($0).lowercasedIfRelative)" : DateText.due($0) }
-    }
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Button(action: onToggle) {
-                Image(systemName: todo.isDone ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: todo.isDone ? 17 : 21, weight: .regular))
-                    .foregroundStyle(todo.isDone ? Theme.muted : Theme.accent)
-                    .frame(width: 34, height: todo.isDone ? 30 : 34)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(todo.isDone ? "Wieder öffnen: \(todo.text)" : "Abhaken: \(todo.text)")
-            VStack(alignment: .leading, spacing: 1) {
-                Text(todo.text)
-                    .font(Theme.body(todo.isDone ? 15 : 18))
-                    .foregroundStyle(todo.isDone ? Theme.muted : Theme.ink)
-                    .strikethrough(todo.isDone)
-                    .lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let detail, !todo.isDone {
-                    Text(detail).font(Theme.body(14, isOverdue ? 600 : 400)).foregroundStyle(isOverdue ? Theme.accent : Theme.muted)
-                }
-            }
-            .padding(.top, 5)
-            Spacer(minLength: 0)
-            MoreMenu { actions }.opacity(isHovered ? 1 : 0).padding(.top, 2)
-        }
-        .padding(EdgeInsets(top: 6, leading: 6, bottom: 8, trailing: 8))
-        .background(isHovered ? (todo.isDone ? Theme.selected : Theme.card) : .clear, in: RoundedRectangle(cornerRadius: 14))
-        .contentShape(Rectangle())
-        .onHover { isHovered = $0 }
-        .contextMenu { actions }
-    }
-
-    @ViewBuilder private var actions: some View {
-        if !todo.isDone {
-            Button("Bearbeiten", action: onEdit)
-            Divider()
-        }
-        Button("Löschen …", role: .destructive, action: onDelete)
-    }
-}
-
-private extension String {
-    var lowercasedIfRelative: String { self == "Gestern" ? "gestern" : self }
 }

@@ -4,7 +4,8 @@ struct BookPage: View {
     let book: Book
     @Environment(AppModel.self) private var app
     @Environment(NotebookStore.self) private var store
-    @FocusState private var isWriting: Bool
+    @State private var focus = 0
+    @State private var editFocus = 0
     @State private var deleting: BookNote?
 
     private var editing: UUID? { app.editing[book.id] }
@@ -13,8 +14,8 @@ struct BookPage: View {
         Binding(get: { app.drafts[book.id] ?? "" }, set: { app.drafts[book.id] = $0 })
     }
 
-    private var draftPage: Binding<String> {
-        Binding(get: { app.draftPages[book.id] ?? "" }, set: { app.draftPages[book.id] = $0 })
+    private func draftPage(_ id: UUID) -> Binding<String> {
+        Binding(get: { app.draftPages[id] ?? "" }, set: { app.draftPages[id] = $0 })
     }
 
     var body: some View {
@@ -44,47 +45,42 @@ struct BookPage: View {
                 .help("Mehr")
                 .accessibilityLabel("Mehr")
             }
-            .padding(.bottom, 8)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .center, spacing: 32) {
-                        CoverView(book: book, titleSize: 19)
-                            .frame(width: 148)
+            .padding(.bottom, 16)
+            OpenBook {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        CoverView(book: book, titleSize: 22)
+                            .frame(width: 176)
                             .coverDrop { store.setCover($0, for: book.id) }
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(book.title).font(Theme.display(34)).lineSpacing(-3).lineLimit(3).minimumScaleFactor(0.75).textSelection(.enabled)
-                            if !book.author.isEmpty { Text(book.author).font(Theme.body(17)).foregroundStyle(Theme.muted) }
-                        }
-                        Spacer(minLength: 0)
+                            .padding(.bottom, 28)
+                        Text(book.title).font(Theme.display(27)).lineSpacing(-2).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        if !book.author.isEmpty { Text(book.author).font(Theme.body(16)).foregroundStyle(Theme.muted).padding(.top, 8) }
+                        Text(book.countText).font(Theme.body(15)).foregroundStyle(Theme.muted).padding(.top, 20)
                     }
-                    .padding(EdgeInsets(top: 16, leading: 18, bottom: 34, trailing: 18))
-                    Text(book.countText).font(Theme.display(20, 600)).padding(.leading, 18).padding(.bottom, 8)
-                    LazyVStack(alignment: .leading, spacing: 6) {
-                        if book.notes.isEmpty {
-                            Text("Schreib unten deine erste Notiz zu diesem Buch.")
-                                .font(Theme.body(18)).foregroundStyle(Theme.muted).padding(.leading, 18)
-                        }
-                        ForEach(book.sortedNotes) { note in row(note) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(EdgeInsets(top: 40, leading: 38, bottom: 30, trailing: 44))
+                }
+                .scrollIndicators(.never)
+            } right: {
+                RuledPage { focus += 1 } content: {
+                    ForEach(book.sortedNotes) { row($0) }
+                    PageWriter(text: draft, placeholder: "Hier weiterschreiben …", focus: focus) { save() } margin: {
+                        PageNumberField(page: draftPage(book.id))
                     }
                 }
-                .padding(.bottom, 20)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            composer.padding(.top, 8)
         }
-        .frame(maxWidth: 860)
-        .padding(EdgeInsets(top: 30, leading: 40, bottom: 24, trailing: 40))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(EdgeInsets(top: 24, leading: 32, bottom: 32, trailing: 32))
         .onAppear {
             if app.wantsWriting {
                 app.wantsWriting = false
-                isWriting = true
+                focus += 1
             }
         }
         .confirmationDialog("Diese Notiz löschen?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { note in
             Button("Löschen", role: .destructive) {
                 store.editBook(book.id) { $0.notes.removeAll { $0.id == note.id } }
-                if editing == note.id { clear() }
+                clear(note.id)
             }
             Button("Abbrechen", role: .cancel) {}.keyboardShortcut(.defaultAction)
         }
@@ -107,41 +103,65 @@ struct BookPage: View {
         .accessibilityAddTraits(book.isReading ? [] : .isSelected)
     }
 
-    private func row(_ note: BookNote) -> some View {
-        EntryRow(label: note.pageLabel, text: note.text, detail: DateText.long(note.date)) {
-            app.editing[book.id] = note.id
-            app.drafts[book.id] = note.text
-            app.draftPages[book.id] = note.page
-            isWriting = true
-        } onDelete: {
-            deleting = note
+    @ViewBuilder private func row(_ note: BookNote) -> some View {
+        if editing == note.id {
+            PageWriter(
+                text: Binding(get: { app.drafts[note.id] ?? note.text }, set: { app.drafts[note.id] = $0 }),
+                focus: editFocus, onCancel: { clear(note.id) }, onSave: { save(note.id) }
+            ) {
+                PageNumberField(page: draftPage(note.id))
+            }
+        } else {
+            PageEntry(label: note.pageLabel, text: note.text, detail: DateText.long(note.date)) {
+                app.editing[book.id] = note.id
+                app.drafts[note.id] = note.text
+                app.draftPages[note.id] = note.page
+                editFocus += 1
+            } onDelete: {
+                deleting = note
+            }
         }
     }
 
-    private var composer: some View {
-        Composer(placeholder: "Was willst du dir merken?", text: draft, isEditing: editing != nil, focus: $isWriting, onSave: save, onCancel: clear) {
-            InputField(placeholder: "Seite", text: draftPage, height: 42).frame(width: 84)
-        }
-    }
-
-    private func save() {
-        let text = draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func save(_ id: UUID? = nil) {
+        let key = id ?? book.id
+        let text = (app.drafts[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        let page = draftPage.wrappedValue.replacingOccurrences(of: "|", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        let page = (app.draftPages[key] ?? "").replacingOccurrences(of: "|", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         store.editBook(book.id) { book in
-            if let editing, let index = book.notes.firstIndex(where: { $0.id == editing }) {
+            if let id, let index = book.notes.firstIndex(where: { $0.id == id }) {
                 book.notes[index].text = text
                 book.notes[index].page = page
             } else {
                 book.notes.append(BookNote(page: page, text: text))
             }
         }
-        clear()
+        clear(key)
+        focus += 1
     }
 
-    private func clear() {
-        app.editing[book.id] = nil
-        app.drafts[book.id] = nil
-        app.draftPages[book.id] = nil
+    private func clear(_ key: UUID) {
+        if editing == key { app.editing[book.id] = nil }
+        app.drafts[key] = nil
+        app.draftPages[key] = nil
+    }
+}
+
+private struct PageNumberField: View {
+    @Binding var page: String
+
+    var body: some View {
+        TextField("", text: $page)
+            .textFieldStyle(.plain)
+            .multilineTextAlignment(.trailing)
+            .overlay(alignment: .trailing) {
+                if page.isEmpty { Text("Seite").foregroundStyle(Theme.muted).allowsHitTesting(false).accessibilityHidden(true) }
+            }
+            .font(Theme.body(15, 600))
+            .foregroundStyle(Theme.accent)
+            .frame(width: 50)
+            .padding(.trailing, 20)
+            .help("Seitenzahl im Buch")
+            .accessibilityLabel("Seite")
     }
 }

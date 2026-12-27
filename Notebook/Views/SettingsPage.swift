@@ -1,10 +1,11 @@
 import AppKit
 import SwiftUI
 
-struct StoragePage: View {
+struct SettingsPage: View {
     @Environment(AppModel.self) private var app
     @Environment(NotebookStore.self) private var store
     @Environment(AppLock.self) private var lock
+    @Environment(UpdateChecker.self) private var updater
 
     var body: some View {
         @Bindable var app = app
@@ -12,7 +13,7 @@ struct StoragePage: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Einstellungen").font(Theme.display(32)).padding(.bottom, 28)
                 section {
-                    Text(store.folder?.isInCloud == true ? "Dein Ordner in iCloud Drive" : "Dein Ordner auf diesem Mac").font(Theme.display(22))
+                    status(cloudTitle, cloudDetail, cloudSymbol)
                     Text("Jedes Buch und jeder Tag ist eine eigene Textdatei, dazu kommt eine für deine Todos. \(store.folder?.isInCloud == true ? "Du kannst sie auch auf dem iPhone in der App „Dateien“ öffnen. " : "")Änderungen erscheinen hier von selbst.")
                         .lineSpacing(3).foregroundStyle(Theme.muted)
                     Text(path).font(Theme.body(15, 600)).textSelection(.enabled)
@@ -28,6 +29,18 @@ struct StoragePage: View {
                             }
                         }
                         .buttonStyle(TextButton(height: 44))
+                    }
+                }
+                section {
+                    HStack(spacing: 16) {
+                        status(updateTitle, "Version \(updater.currentVersion)", "arrow.triangle.2.circlepath")
+                        Spacer()
+                        if updater.isReady {
+                            Button("Neu starten") { updater.installAndRelaunch() }.buttonStyle(FilledButton()).fixedSize()
+                        } else {
+                            Button("Nach Updates prüfen") { Task { await updater.check(userInitiated: true) } }
+                                .buttonStyle(OutlineButton()).fixedSize().disabled(isUpdating)
+                        }
                     }
                 }
                 section {
@@ -59,6 +72,51 @@ struct StoragePage: View {
             .frame(maxWidth: 640, alignment: .leading)
             .padding(EdgeInsets(top: 30, leading: 40, bottom: 40, trailing: 48))
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func status(_ title: String, _ detail: String, _ symbol: String) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol)
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 44, height: 44)
+                .background(Theme.selected, in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(Theme.display(20))
+                Text(detail).foregroundStyle(Theme.muted)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var isInCloud: Bool { store.folder?.isInCloud == true }
+    private var cloudTitle: String { isInCloud ? "Mit iCloud verbunden" : "Auf diesem Mac gespeichert" }
+
+    private var cloudDetail: String {
+        guard isInCloud else { return "Nicht mit iCloud verbunden" }
+        return store.isUploaded ? "Alles gesichert" : "Wird hochgeladen"
+    }
+
+    private var cloudSymbol: String {
+        guard isInCloud else { return "internaldrive" }
+        return store.isUploaded ? "checkmark.icloud" : "arrow.clockwise.icloud"
+    }
+
+    private var isUpdating: Bool {
+        switch updater.state {
+        case .checking, .downloading: true
+        default: false
+        }
+    }
+
+    private var updateTitle: String {
+        switch updater.state {
+        case .checking: "Sucht nach Updates …"
+        case .downloading(let version): "Lädt Version \(version) …"
+        case .ready(let version): "Version \(version) ist bereit"
+        default: updater.isUpToDate ? "Notebook ist aktuell" : "Updates"
         }
     }
 

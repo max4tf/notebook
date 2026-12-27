@@ -133,11 +133,19 @@ enum FileFormat {
 
     static func encode(_ todos: [Todo]) -> String {
         "# Todos\n\n" + todos.map { todo in
-            var line = "- [\(todo.isDone ? "x" : " ")] \(oneLine(todo.text))"
+            var line = "- [\(mark(todo.status))] \(oneLine(todo.text))"
             if let due = todo.due { line += " (bis \(DateText.file(due)))" }
             if todo.isDone, let doneOn = todo.doneOn { line += " (erledigt \(DateText.file(doneOn)))" }
             return line + "\n"
         }.joined()
+    }
+
+    private static func mark(_ status: Todo.Status) -> String {
+        switch status {
+        case .open: " "
+        case .doing: "/"
+        case .done: "x"
+        }
     }
 
     static func decodeTodos(_ raw: String) -> [Todo] {
@@ -145,8 +153,12 @@ enum FileFormat {
             var text = line.trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty, !text.hasPrefix("#") else { return nil }
             var todo = Todo(text: "")
-            if let match = text.firstMatch(of: #/^[-*+]\s+(?:\[([ xX]?)\]\s*)?/#) {
-                todo.isDone = match.output.1.map { $0.lowercased() == "x" } ?? false
+            if let match = text.firstMatch(of: #/^[-*+]\s+(?:\[([ xX\/]?)\]\s*)?/#) {
+                switch match.output.1?.lowercased() {
+                case "x": todo.status = .done
+                case "/": todo.status = .doing
+                default: todo.status = .open
+                }
                 text = String(text[match.range.upperBound...])
             }
             if todo.isDone, let match = text.firstMatch(of: #/\s*\(erledigt (\d{1,2}\.\d{1,2}\.\d{4})\)$/#) {

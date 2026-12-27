@@ -1,0 +1,183 @@
+import SwiftUI
+
+struct OpenBook<Left: View, Right: View>: View {
+    @ViewBuilder let left: Left
+    @ViewBuilder let right: Right
+
+    var body: some View {
+        GeometryReader { geometry in
+            HStack(spacing: 0) {
+                left
+                    .frame(width: max(300, min(400, geometry.size.width * 0.38)))
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .background(Theme.paper)
+                    .overlay(alignment: .trailing) { shade(.trailing) }
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 8))
+                right
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .background(Theme.paper)
+                    .overlay(alignment: .leading) { shade(.leading) }
+                    .clipShape(UnevenRoundedRectangle(bottomTrailingRadius: 8, topTrailingRadius: 8))
+            }
+        }
+        .background { RoundedRectangle(cornerRadius: 8).fill(Theme.paperEdge).padding(.horizontal, -3) }
+        .background { RoundedRectangle(cornerRadius: 9).fill(Theme.paperEdgeDeep).padding(.horizontal, -6) }
+        .padding(EdgeInsets(top: 10, leading: 16, bottom: 12, trailing: 16))
+        .background(Theme.board, in: RoundedRectangle(cornerRadius: 16))
+        .shadow(color: .black.opacity(0.22), radius: 18, y: 12)
+    }
+
+    private func shade(_ side: UnitPoint) -> some View {
+        LinearGradient(
+            stops: [.init(color: .black.opacity(0.16), location: 0), .init(color: .black.opacity(0.05), location: 0.3), .init(color: .clear, location: 1)],
+            startPoint: side, endPoint: side == .leading ? .trailing : .leading
+        )
+        .frame(width: 46)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+struct RuledLines: Shape {
+    let start: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            for y in stride(from: start, through: rect.height, by: PageText.line) {
+                path.addRect(CGRect(x: 0, y: y - 1, width: rect.width, height: 1))
+            }
+        }
+    }
+}
+
+struct RuledPage<Content: View>: View {
+    static var margin: CGFloat { 78 }
+    let onTapEmpty: () -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    content
+                    Color.clear
+                        .frame(minHeight: PageText.line * 2, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: onTapEmpty)
+                        .accessibilityHidden(true)
+                }
+                .padding(.top, PageText.line * 1.5)
+                .padding(.trailing, 28)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .topLeading)
+                .background(alignment: .topLeading) {
+                    RuledLines(start: PageText.line * 2.5).fill(Theme.rule)
+                    Rectangle().fill(Theme.marginRule).frame(width: 1.5).padding(.leading, Self.margin - 12)
+                }
+            }
+            .scrollIndicators(.never)
+        }
+    }
+}
+
+struct PageEntry: View {
+    let label: String
+    let text: String
+    var detail: String?
+    let onEdit: () -> Void
+    let onDelete: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            MarginLabel(text: label)
+            VStack(alignment: .leading, spacing: 0) {
+                PageText(text: .constant(text))
+                HStack(spacing: 8) {
+                    if let detail { Text(detail).font(Theme.body(14)).foregroundStyle(Theme.muted) }
+                    Spacer(minLength: 0)
+                    MoreMenu { actions }.opacity(isHovered ? 1 : 0)
+                }
+                .frame(height: PageText.line)
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .contextMenu { actions }
+    }
+
+    @ViewBuilder private var actions: some View {
+        Button("Bearbeiten", action: onEdit)
+        Divider()
+        Button("Löschen …", role: .destructive, action: onDelete)
+    }
+}
+
+struct MarginLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(Theme.body(15, 600))
+            .foregroundStyle(Theme.accent)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .padding(.trailing, 20)
+            .frame(width: RuledPage<EmptyView>.margin, height: PageText.line, alignment: .trailing)
+    }
+}
+
+struct PageWriter<Margin: View>: View {
+    @Binding var text: String
+    var placeholder = ""
+    var saveTitle = "Speichern"
+    let focus: Int
+    var onCancel: (() -> Void)?
+    let onSave: () -> Void
+    @ViewBuilder let margin: Margin
+
+    private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            margin.frame(width: RuledPage<EmptyView>.margin, height: PageText.line, alignment: .trailing)
+            VStack(alignment: .leading, spacing: 0) {
+                PageText(text: $text, isEditable: true, placeholder: placeholder, focus: focus)
+                if !isEmpty || onCancel != nil {
+                    HStack(spacing: 6) {
+                        Button(saveTitle, action: onSave)
+                            .buttonStyle(FilledButton(height: 38))
+                            .keyboardShortcut(.return, modifiers: .command)
+                            .help("⌘ Enter")
+                            .disabled(isEmpty)
+                        if let onCancel { Button("Abbrechen", action: onCancel).buttonStyle(TextButton(height: 38)) }
+                    }
+                    .fixedSize()
+                    .frame(height: PageText.line * 2)
+                }
+            }
+        }
+    }
+}
+
+struct RoundButton: View {
+    let symbol: String
+    let label: String
+    var isEnabled = true
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(Theme.ink)
+                .opacity(isEnabled ? 1 : 0.3)
+                .frame(width: 40, height: 40)
+                .background(Theme.card, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}

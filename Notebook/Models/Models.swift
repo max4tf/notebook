@@ -62,14 +62,28 @@ struct DayPad: Identifiable, Equatable, Sendable {
 }
 
 struct Todo: Identifiable, Equatable, Sendable {
+    enum Status: CaseIterable, Sendable {
+        case open, doing, done
+
+        var title: String {
+            switch self {
+            case .open: "Zu tun"
+            case .doing: "In Arbeit"
+            case .done: "Erledigt"
+            }
+        }
+    }
+
     var id = UUID()
     var text: String
-    var isDone = false
+    var status = Status.open
     var due: Date?
     var doneOn: Date?
 
+    var isDone: Bool { status == .done }
+
     func sameContent(as other: Todo) -> Bool {
-        text == other.text && isDone == other.isDone && due == other.due
+        text == other.text && status == other.status && due == other.due
     }
 }
 

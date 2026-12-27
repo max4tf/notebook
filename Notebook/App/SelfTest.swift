@@ -142,10 +142,16 @@ enum SelfTest {
 
     private static func todos() async {
         let day = DateText.parse("30.12.2026")
-        let list = [Todo(text: "Buch zurückgeben (Bücherei)", due: day), Todo(text: "Regal", isDone: true, due: day, doneOn: day)]
+        let list = [Todo(text: "Buch zurückgeben (Bücherei)", due: day), Todo(text: "Regal", status: .done, due: day, doneOn: day), Todo(text: "Faust", status: .doing)]
         let back = FileFormat.decodeTodos(FileFormat.encode(list))
-        check(back.count == 2 && zip(back, list).allSatisfy { $0.sameContent(as: $1) } && back[1].doneOn == day, "Todos bleiben gleich")
+        check(back.count == 3 && zip(back, list).allSatisfy { $0.sameContent(as: $1) } && back[1].doneOn == day, "Todos bleiben gleich")
         check(FileFormat.decodeTodos("# Todos\n- Milch\n* [x] Brot\nEinfach so\n").map(\.text) == ["Milch", "Brot", "Einfach so"], "Von Hand geschriebene Todos")
+
+        let base = [Todo(text: "A"), Todo(text: "B")]
+        var mac = base
+        mac[0].status = .doing
+        let phone = [Todo(text: "A", status: .done), Todo(text: "B")]
+        check(Merge.todos(mine: mac, base: base, theirs: phone).map(\.text) == ["A", "B"], "Karte auf zwei Geräten verschoben: kein Doppel")
 
         let root = temporary()
         let folder = Folder(root: root)
@@ -159,7 +165,7 @@ enum SelfTest {
         store.addTodo("Vom Mac", due: nil)
         store.flush()
         check(Set(store.todos.map(\.text)) == ["Eins", "Zwei", "Vom Mac", "Vom Handy"] && store.todos.count == 4 && store.todos.first { $0.text == "Eins" }?.isDone == true, "Todos von Mac und Handy werden zusammengeführt")
-        if let id = store.todos.first(where: { $0.text == "Zwei" })?.id { store.toggleTodo(id) }
+        if let id = store.todos.first(where: { $0.text == "Zwei" })?.id { store.moveTodo(id, to: .done) }
         store.deleteTodos(Set(store.todos.filter { $0.text == "Vom Mac" }.map(\.id)))
         store.flush()
         let again = NotebookStore()
@@ -249,13 +255,17 @@ enum Screenshots {
         }
         store.addTodo("Lesezeichen kaufen", due: nil)
         store.addTodo("Regal ausmisten", due: nil)
-        if let id = store.todos.last?.id { store.toggleTodo(id) }
+        if let id = store.todos.last?.id { store.moveTodo(id, to: .done) }
+        if let id = store.todos.dropFirst().first?.id { store.moveTodo(id, to: .doing) }
         app.query = "roman"
         await shot("3b-suche")
         app.query = ""
         await shot("4-buecher-klein", size: NSSize(width: 1060, height: 640))
         app.openBook = store.books.first?.id
         await shot("5-buch")
+        app.drafts[store.books[0].id] = "Neue Notiz, die gerade entsteht.\nZweite Zeile."
+        await shot("5b-schreiben")
+        app.drafts = [:]
         await shot("6-buch-klein", size: NSSize(width: 1060, height: 640))
         app.section = .notes
         await shot("7-notizen")
@@ -264,10 +274,11 @@ enum Screenshots {
         await shot("7b-frueher")
         app.section = .todos
         await shot("7d-todos")
+        app.writeRequest += 1
+        await shot("7f-neu")
         await shot("7e-todos-klein", size: NSSize(width: 1060, height: 640))
         app.section = .settings
         await shot("8-speicherort")
-        await shot("8b-status", size: NSSize(width: 230, height: 130), view: AnyView(StatusPopover(status: "In iCloud gesichert") {}))
         application(.darkAqua)
         app.section = .books
         await shot("d1-buecher")

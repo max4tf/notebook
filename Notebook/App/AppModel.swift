@@ -20,6 +20,7 @@ final class AppModel {
     var openBook: UUID?
     var openDay: Date?
     var writeRequest = 0
+    var handledRequest = 0
     var wantsWriting = false
     var wantsSearch = false
     var query = ""

@@ -187,8 +187,8 @@ final class NotebookStore {
         }
     }
 
-    func addTodo(_ text: String, due: Date?) {
-        todos.append(Todo(text: text, due: due))
+    func addTodo(_ text: String, due: Date?, status: Todo.Status = .open) {
+        todos.append(Todo(text: text, status: status, due: due))
         touch(Self.todosID)
     }
 
@@ -199,10 +199,18 @@ final class NotebookStore {
         touch(Self.todosID)
     }
 
-    func toggleTodo(_ id: UUID) {
-        guard let index = todos.firstIndex(where: { $0.id == id }) else { return }
-        todos[index].isDone.toggle()
-        todos[index].doneOn = todos[index].isDone ? Calendar.current.startOfDay(for: .now) : nil
+    func moveTodo(_ id: UUID, to status: Todo.Status, before target: UUID? = nil) {
+        guard id != target, let index = todos.firstIndex(where: { $0.id == id }) else { return }
+        var todo = todos.remove(at: index)
+        if todo.status != status { todo.doneOn = status == .done ? Calendar.current.startOfDay(for: .now) : nil }
+        todo.status = status
+        if let position = todos.firstIndex(where: { $0.id == target }) {
+            todos.insert(todo, at: position)
+        } else if status == .done {
+            todos.insert(todo, at: todos.firstIndex(where: \.isDone) ?? todos.count)
+        } else {
+            todos.append(todo)
+        }
         touch(Self.todosID)
     }
 

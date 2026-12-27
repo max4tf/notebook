@@ -20,7 +20,12 @@ enum Merge {
     }
 
     static func todos(mine: [Todo], base: [Todo], theirs: [Todo]) -> [Todo] {
-        entries(mine: mine, base: base, theirs: theirs) { $0.sameContent(as: $1) }
+        func isSameTask(_ a: Todo, _ b: Todo) -> Bool { a.text == b.text && a.due == b.due }
+        let merged = entries(mine: mine, base: base, theirs: theirs) { $0.sameContent(as: $1) }
+        let own = Set(mine.map(\.id))
+        return merged.filter { item in
+            own.contains(item.id) || !(base.contains { isSameTask($0, item) } && merged.contains { own.contains($0.id) && isSameTask($0, item) })
+        }
     }
 
     static func pad(mine: DayPad, base: DayPad?, theirs: DayPad) -> DayPad {

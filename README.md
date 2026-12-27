@@ -38,10 +38,11 @@ Notizen eines Tages stehen mit Uhrzeit in einer Datei. Lose Textdateien im Ordne
 
 ## Todos
 
-`Todos.md` ist eine normale Checkliste und lässt sich überall bearbeiten:
+`Todos.md` ist eine normale Checkliste und lässt sich überall bearbeiten. `[/]` heißt „In Arbeit“:
 
 ```
 - [ ] Buch zurückgeben (bis 30.12.2026)
+- [/] Fazit schreiben
 - [x] Regal ausmisten (erledigt 27.12.2026)
 ```
 

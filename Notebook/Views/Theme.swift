@@ -24,10 +24,23 @@ enum Theme {
     static let segment = dynamic(0xDADEEE, 0x35417F)
     static let selected = dynamic(0xE9EBF6, 0x2A3570)
 
-    private static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
+    static let column = dynamic(0xE8EAF1, 0x182050)
+    static let paper = dynamic(0xFEFEFC, 0x1C2656)
+    static let paperEdge = dynamic(0xE3E5EA, 0x2C3872)
+    static let paperEdgeDeep = dynamic(0xC9CDD6, 0x222D62)
+    static let board = dynamic(0x1F2A5C, 0x0B1130)
+    static let rule = dynamic(0xD8DFEC, 0x313E7C)
+    static let marginRule = dynamic(0xEBB4B4, 0x8A6A3A)
+    static let inkColor = nsColor(0x14172A, 0xF1F3FF)
+    static let mutedColor = nsColor(0x5A6070, 0xB4BDE6)
+    static let accentColor = nsColor(0x1F2A5C, 0xF5B82E)
+
+    private static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color { Color(nsColor: nsColor(light, dark)) }
+
+    private static func nsColor(_ light: UInt32, _ dark: UInt32) -> NSColor {
+        NSColor(name: nil) { appearance in
             NSColor(Color(hex: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light))
-        })
+        }
     }
 
     static func display(_ size: CGFloat, _ weight: Int = 700) -> Font { .custom("BricolageGrotesque-NB\(weight)", size: size) }
@@ -48,7 +61,7 @@ extension View {
     func placeholder(_ text: String, isShown: Bool, color: Color) -> some View {
         overlay(alignment: .leading) {
             if isShown {
-                Text(text).foregroundStyle(color).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true)
+                Text(text).foregroundStyle(color).lineLimit(1).padding(.leading, 3).allowsHitTesting(false).accessibilityHidden(true)
             }
         }
     }

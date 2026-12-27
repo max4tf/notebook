@@ -48,7 +48,7 @@ struct RootView: View {
         switch app.section {
         case .notes: NotesPage()
         case .todos: TodosPage()
-        case .settings: StoragePage()
+        case .settings: SettingsPage()
         default:
             if let book = store.book(app.openBook) {
                 BookPage(book: book).id(book.id)
@@ -61,9 +61,7 @@ struct RootView: View {
 
 struct Rail: View {
     @Environment(AppModel.self) private var app
-    @Environment(NotebookStore.self) private var store
     @Environment(UpdateChecker.self) private var updater
-    @State private var isShowingStatus = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -76,17 +74,10 @@ struct Rail: View {
                 app.section = .notes
             }
             item("Todos", "checklist", isOn: app.section == .todos) { app.section = .todos }
-            item("Suchen", "magnifyingglass", isOn: false) { app.search() }
             Spacer(minLength: 20)
-            item(status, symbol, isOn: app.section == .settings) { isShowingStatus = true }
+            item("Einstellungen", "gearshape", isOn: app.section == .settings) { app.section = .settings }
                 .overlay(alignment: .topTrailing) {
                     if updater.isReady { Circle().fill(Theme.band).frame(width: 9, height: 9).padding(9) }
-                }
-                .popover(isPresented: $isShowingStatus, arrowEdge: .trailing) {
-                    StatusPopover(status: status) {
-                        isShowingStatus = false
-                        app.section = .settings
-                    }
                 }
         }
         .padding(EdgeInsets(top: 64, leading: 0, bottom: 18, trailing: 0))
@@ -108,64 +99,6 @@ struct Rail: View {
         .help(title)
         .accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-
-    private var isInCloud: Bool { store.folder?.isInCloud == true }
-
-    private var symbol: String {
-        guard isInCloud else { return "internaldrive" }
-        return store.isUploaded ? "checkmark.icloud" : "arrow.clockwise.icloud"
-    }
-
-    private var status: String {
-        guard isInCloud else { return "Auf diesem Mac gesichert" }
-        return store.isUploaded ? "In iCloud gesichert" : "Wird in iCloud hochgeladen"
-    }
-}
-
-struct StatusPopover: View {
-    let status: String
-    let onSettings: () -> Void
-    @Environment(UpdateChecker.self) private var updater
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(status).font(Theme.body(15, 600)).foregroundStyle(Theme.ink)
-                Text("Version \(updater.currentVersion)").font(Theme.body(13)).foregroundStyle(Theme.muted)
-            }
-            .padding(.horizontal, 8)
-            .padding(.bottom, 8)
-            Button(updateTitle) {
-                if updater.isReady {
-                    updater.installAndRelaunch()
-                } else {
-                    Task { await updater.check(userInitiated: true) }
-                }
-            }
-            .disabled(isBusy)
-            Button("Einstellungen", action: onSettings)
-        }
-        .buttonStyle(TextButton(height: 32))
-        .padding(14)
-        .frame(width: 230, alignment: .leading)
-        .background(Theme.card)
-    }
-
-    private var isBusy: Bool {
-        switch updater.state {
-        case .checking, .downloading: true
-        default: false
-        }
-    }
-
-    private var updateTitle: String {
-        switch updater.state {
-        case .checking: "Sucht nach Updates …"
-        case .downloading(let version): "Lädt Version \(version) …"
-        case .ready(let version): "Neu starten für \(version)"
-        default: "Nach Updates prüfen"
-        }
     }
 }
 

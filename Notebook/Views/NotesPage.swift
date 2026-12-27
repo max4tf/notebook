@@ -4,7 +4,8 @@ struct NotesPage: View {
     @Environment(AppModel.self) private var app
     @Environment(NotebookStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @FocusState private var isWriting: Bool
+    @State private var focus = 0
+    @State private var editFocus = 0
     @State private var deleting: DayEntry?
     @State private var edge: Edge = .leading
 
@@ -26,47 +27,37 @@ struct NotesPage: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 28) {
-            VStack(alignment: .leading, spacing: 0) {
-                header
-                ZStack(alignment: .topLeading) {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text("Notizen").font(Theme.display(32))
+                Spacer()
+                if current != today { Button("Zu heute") { open(today) }.buttonStyle(SoftButton()) }
+                turn("chevron.left", "Früherer Tag", days.last { $0 < current }, .leftArrow)
+                turn("chevron.right", "Späterer Tag", days.first { $0 > current }, .rightArrow)
+            }
+            .frame(height: 40)
+            .padding(.bottom, 16)
+            OpenBook {
+                leftPage
+            } right: {
+                ZStack {
                     page(current)
                         .id(current)
                         .transition(reduceMotion ? .opacity : .push(from: edge))
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()
-                if current == today || editing != nil {
-                    composer
-                } else {
-                    Button("Zu heute") { open(today) }.buttonStyle(SoftButton())
-                }
             }
-            aside.frame(width: 288)
         }
-        .padding(EdgeInsets(top: 30, leading: 40, bottom: 24, trailing: 28))
-        .onAppear { if current == today { isWriting = true } }
-        .onChange(of: app.writeRequest) { isWriting = true }
+        .padding(EdgeInsets(top: 24, leading: 32, bottom: 32, trailing: 32))
+        .onAppear { if current == today { focus += 1 } }
+        .onChange(of: app.writeRequest) { focus += 1 }
         .confirmationDialog("Diese Notiz löschen?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { entry in
             Button("Löschen", role: .destructive) {
                 store.deleteEntry(entry.id, on: current)
-                if editing == entry.id { clear() }
+                clear(entry.id)
             }
             Button("Abbrechen", role: .cancel) {}.keyboardShortcut(.defaultAction)
         }
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(DateText.title(current)).font(Theme.display(32)).lineLimit(1)
-                Text(DateText.long(current)).font(Theme.body(16)).foregroundStyle(Theme.muted)
-            }
-            Spacer(minLength: 12)
-            turn("chevron.left", "Früherer Tag", days.last { $0 < current }, .leftArrow)
-            turn("chevron.right", "Späterer Tag", days.first { $0 > current }, .rightArrow)
-        }
-        .padding(.bottom, 18)
     }
 
     private func turn(_ symbol: String, _ label: String, _ target: Date?, _ key: KeyEquivalent) -> some View {
@@ -74,91 +65,80 @@ struct NotesPage: View {
             .keyboardShortcut(key, modifiers: [.command, .option])
     }
 
-    private var aside: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            MonthCalendar(selected: current, marked: Set(days), onPick: open)
-                .padding(EdgeInsets(top: 16, leading: 12, bottom: 14, trailing: 12))
-                .card(radius: 22)
-            ScrollView {
-                LazyVStack(spacing: 2) {
-                    ForEach(days.reversed(), id: \.self) { row($0) }
+    private var leftPage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: -10) {
+                    Text(DateText.heading(current)).font(Theme.display(18, 600))
+                    Text(DateText.number(current)).font(Theme.display(92)).tracking(-4)
+                    Text(DateText.monthYear(current)).font(Theme.body(17)).foregroundStyle(Theme.muted)
                 }
+                .lineLimit(1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(DateText.weekday(current))
+                MonthCalendar(selected: current, marked: Set(days), onPick: open)
+                    .padding(.leading, -8)
+                    .padding(.top, 26)
             }
-            .scrollIndicators(.never)
-        }
-    }
-
-    private func row(_ day: Date) -> some View {
-        let entries = store.pad(on: day)?.entries ?? []
-        return Button { open(day) } label: {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(DateText.due(day)).font(Theme.body(15, 600))
-                Text(entries.last?.text.replacingOccurrences(of: "\n", with: " ") ?? "Noch leer")
-                    .font(Theme.body(14)).foregroundStyle(Theme.muted)
-            }
-            .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .background(day == current ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 14))
-            .contentShape(Rectangle())
+            .padding(EdgeInsets(top: 30, leading: 34, bottom: 24, trailing: 0))
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(day == current ? .isSelected : [])
+        .scrollIndicators(.never)
     }
 
     private func page(_ day: Date) -> some View {
-        let entries = store.pad(on: day)?.entries ?? []
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 6) {
-                if entries.isEmpty {
-                    Text("Noch nichts notiert.").font(Theme.body(18)).foregroundStyle(Theme.muted).padding(.leading, 18).padding(.top, 10)
-                }
-                ForEach(entries) { entry in
-                    EntryRow(label: entry.time, text: entry.text) {
-                        app.editing[AppModel.dailyKey] = entry.id
-                        app.drafts[AppModel.dailyKey] = entry.text
-                        isWriting = true
-                    } onDelete: {
-                        deleting = entry
-                    }
+        RuledPage {
+            if day == today { focus += 1 }
+        } content: {
+            ForEach(store.pad(on: day)?.entries ?? []) { entry($0, on: day) }
+            if day == today {
+                PageWriter(text: draft, placeholder: "Hier weiterschreiben …", focus: focus) {
+                    let text = draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !text.isEmpty else { return }
+                    store.addEntry(text)
+                    clear(AppModel.dailyKey)
+                    focus += 1
+                } margin: {
+                    EmptyView()
                 }
             }
-            .padding(.bottom, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.leading, -18)
+    }
+
+    @ViewBuilder private func entry(_ entry: DayEntry, on day: Date) -> some View {
+        if editing == entry.id {
+            PageWriter(
+                text: Binding(get: { app.drafts[entry.id] ?? entry.text }, set: { app.drafts[entry.id] = $0 }),
+                focus: editFocus, onCancel: { clear(entry.id) }, onSave: {
+                    let text = (app.drafts[entry.id] ?? entry.text).trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !text.isEmpty else { return }
+                    store.editEntry(entry.id, on: day, text: text)
+                    clear(entry.id)
+                }
+            ) {
+                MarginLabel(text: entry.time)
+            }
+        } else {
+            PageEntry(label: entry.time, text: entry.text) {
+                app.editing[AppModel.dailyKey] = entry.id
+                app.drafts[entry.id] = entry.text
+                editFocus += 1
+            } onDelete: {
+                deleting = entry
+            }
+        }
     }
 
     private func open(_ day: Date) {
         guard day != current else { return }
-        if editing != nil { clear() }
+        if let editing { clear(editing) }
         edge = day > current ? .trailing : .leading
         withAnimation(.easeInOut(duration: 0.25)) { app.openDay = day == today ? nil : day }
-        if day == today { isWriting = true }
     }
 
-    private var composer: some View {
-        Composer(placeholder: "Was willst du festhalten?", text: draft, isEditing: editing != nil, focus: $isWriting) {
-            let text = draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { return }
-            if let editing, store.pad(on: current)?.entries.contains(where: { $0.id == editing }) == true {
-                store.editEntry(editing, on: current, text: text)
-            } else {
-                store.addEntry(text)
-                app.openDay = nil
-            }
-            clear()
-        } onCancel: {
-            clear()
-        } accessory: {
-            EmptyView()
-        }
-    }
-
-    private func clear() {
-        app.editing[AppModel.dailyKey] = nil
-        app.drafts[AppModel.dailyKey] = nil
+    private func clear(_ key: UUID) {
+        if editing == key { app.editing[AppModel.dailyKey] = nil }
+        app.drafts[key] = nil
     }
 }
 
