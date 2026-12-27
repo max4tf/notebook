@@ -20,7 +20,10 @@ enum Main {
         Theme.registerFonts()
         let arguments = CommandLine.arguments
         if arguments.contains("--selftest") { SelfTest.run() }
-        if arguments.contains("--selftest-notizen") { SelfTest.runAppleNotes() }
+        if arguments.contains("--notizen-skript") {
+            print(AppleNotesBridge.script)
+            exit(0)
+        }
         if let index = arguments.firstIndex(of: "--screenshots"), arguments.indices.contains(index + 1) {
             Screenshots.run(to: URL(fileURLWithPath: arguments[index + 1], isDirectory: true))
         }

@@ -36,7 +36,7 @@ struct NotesError: LocalizedError {
 }
 
 struct AppleNotesBridge: NotesBridge {
-    private static let script = """
+    static let script = """
     function detail(N, id) {
       const n = N.notes.byId(id);
       return { id: id, modified: n.modificationDate().getTime(), text: n.plaintext() || '', attachments: n.attachments.length };
@@ -118,6 +118,9 @@ struct AppleNotesBridge: NotesBridge {
     private static func describe(_ message: String) -> String {
         if message.contains("-1743") {
             return "Notebook darf noch nicht auf Apple Notizen zugreifen. Erlaube es in den Systemeinstellungen unter Datenschutz & Sicherheit, Automation."
+        }
+        if message.contains("-1712") {
+            return "Apple Notizen hat nicht geantwortet. Erlaube Notebook den Zugriff, falls dein Mac danach fragt, und versuch es noch einmal."
         }
         if message.contains("-1728") || message.contains("-1719") {
             return "Der verknüpfte Ordner oder eine Notiz wurde in Apple Notizen nicht gefunden."
