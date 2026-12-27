@@ -85,6 +85,7 @@ struct Sidebar: View {
 
             Spacer(minLength: 20)
             storageButton
+            UpdateButton().padding(.top, 4)
         }
         .padding(EdgeInsets(top: 0, leading: 20, bottom: 24, trailing: 34))
         .frame(width: 256)
@@ -141,6 +142,66 @@ struct Sidebar: View {
     private var status: String {
         guard store.folder?.isInCloud == true else { return "Gesichert" }
         return store.isUploaded ? "Gesichert" : "Wird hochgeladen"
+    }
+}
+
+struct UpdateButton: View {
+    @Environment(UpdateChecker.self) private var updater
+
+    var body: some View {
+        Button {
+            if case .ready = updater.state {
+                updater.installAndRelaunch()
+            } else {
+                Task { await updater.check(userInitiated: true) }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: isReady ? "arrow.down.circle.fill" : "arrow.triangle.2.circlepath")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Theme.band)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(Theme.body(14, 600)).foregroundStyle(.white)
+                    Text(detail).font(Theme.body(13)).foregroundStyle(Theme.coverText)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isBusy)
+    }
+
+    private var isReady: Bool {
+        if case .ready = updater.state { return true }
+        return false
+    }
+
+    private var isBusy: Bool {
+        switch updater.state {
+        case .checking, .downloading: true
+        default: false
+        }
+    }
+
+    private var title: String {
+        switch updater.state {
+        case .checking: "Sucht …"
+        case .downloading: "Lädt Update …"
+        case .ready: "Neu starten"
+        default: "Nach Updates prüfen"
+        }
+    }
+
+    private var detail: String {
+        switch updater.state {
+        case .downloading(let version), .ready(let version): "Version \(version)"
+        default: "Version \(updater.currentVersion)"
+        }
     }
 }
 
