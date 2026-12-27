@@ -70,7 +70,7 @@ struct BookPage: View {
                 .padding(.bottom, 20)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            composer
+            composer.padding(.top, 8)
         }
         .frame(maxWidth: 860)
         .padding(EdgeInsets(top: 30, leading: 40, bottom: 24, trailing: 40))
@@ -93,8 +93,8 @@ struct BookPage: View {
     private var status: some View {
         Button { store.editBook(book.id) { $0.isReading.toggle() } } label: {
             HStack(spacing: 8) {
-                Image(systemName: book.isReading ? "circle" : "checkmark.circle.fill").foregroundStyle(Theme.accent)
-                Text("Gelesen")
+                if !book.isReading { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent) }
+                Text(book.isReading ? "Als gelesen markieren" : "Gelesen")
             }
             .font(Theme.body(15, 600))
             .padding(.horizontal, 15)
@@ -103,7 +103,7 @@ struct BookPage: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help(book.isReading ? "Als gelesen markieren" : "Wieder auf „Lese ich gerade“ setzen")
+        .help(book.isReading ? "" : "Wieder auf „Lese ich gerade“ setzen")
         .accessibilityAddTraits(book.isReading ? [] : .isSelected)
     }
 

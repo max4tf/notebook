@@ -207,7 +207,7 @@ struct MonthCalendar: View {
                 }
             }
         }
-        .frame(width: 264, height: 300, alignment: .top)
+        .frame(width: 264)
         .onChange(of: selected) { month = Self.calendar.dateInterval(of: .month, for: selected)?.start ?? selected }
         .foregroundStyle(Theme.ink)
     }

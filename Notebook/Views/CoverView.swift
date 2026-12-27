@@ -20,8 +20,8 @@ struct CoverView: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 8))
-            .shadow(color: Theme.ink.opacity(0.25), radius: 1, y: 1)
-            .shadow(color: Theme.ink.opacity(0.3), radius: 9, y: 9)
+            .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
+            .shadow(color: .black.opacity(0.3), radius: 9, y: 9)
             .task(id: store.coverURL(book)) { await load() }
             .accessibilityHidden(true)
     }

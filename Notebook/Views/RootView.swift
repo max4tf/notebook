@@ -222,7 +222,7 @@ struct ClosedNotebook: View {
             .padding(.top, 84)
         }
         .frame(width: 340, height: 484)
-        .shadow(color: Theme.ink.opacity(0.35), radius: 26, y: 22)
+        .shadow(color: .black.opacity(0.35), radius: 26, y: 22)
         .accessibilityHidden(true)
     }
 }
@@ -242,7 +242,7 @@ struct UpdateBanner: View {
             .padding(.horizontal, 18)
             .frame(height: 44)
             .background(Theme.cover, in: Capsule())
-            .shadow(color: Theme.ink.opacity(0.3), radius: 12, y: 6)
+            .shadow(color: .black.opacity(0.3), radius: 12, y: 6)
             .padding(20)
         }
     }
