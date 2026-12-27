@@ -51,6 +51,7 @@ struct NotebookApp: App {
                 .frame(minWidth: 1060, minHeight: 640)
                 .task {
                     guard !store.isLoaded else { return }
+                    app.appearance.apply()
                     lock.observeSystem()
                     lock.becameActive()
                     await store.openSavedFolder()

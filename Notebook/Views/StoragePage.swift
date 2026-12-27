@@ -31,6 +31,15 @@ struct StoragePage: View {
                     }
                 }
                 section {
+                    Text("Aussehen").font(Theme.display(22))
+                    Picker("Aussehen", selection: $app.appearance) {
+                        ForEach(AppModel.Appearance.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 300)
+                }
+                section {
                     Text("Sperre").font(Theme.display(22))
                     if lock.isAvailable {
                         Toggle("Notebook mit Touch ID oder Mac-Passwort sperren", isOn: Binding(get: { lock.isEnabled }, set: { value in Task { await lock.setEnabled(value) } }))
@@ -64,7 +73,7 @@ struct StoragePage: View {
         VStack(alignment: .leading, spacing: 14) { content() }
             .padding(EdgeInsets(top: 24, leading: 28, bottom: 26, trailing: 28))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white, in: RoundedRectangle(cornerRadius: 24))
+            .card(radius: 24)
             .padding(.bottom, 20)
     }
 }

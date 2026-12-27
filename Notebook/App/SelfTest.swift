@@ -203,6 +203,8 @@ enum Screenshots {
         app.ownerName = "Max"
         let lock = AppLock(isEnabled: true, available: { true }, authenticate: { _ in true })
 
+        func application(_ name: NSAppearance.Name) { NSApplication.shared.appearance = NSAppearance(named: name) }
+
         func shot(_ name: String, size: NSSize = NSSize(width: 1280, height: 880), view: AnyView? = nil) async {
             let content = (view ?? AnyView(RootView()))
                 .environment(app).environment(store).environment(UpdateChecker.shared).environment(lock)
@@ -222,13 +224,14 @@ enum Screenshots {
             window.orderOut(nil)
         }
 
+        application(.aqua)
         await shot("0-gesperrt")
         await lock.unlock()
         store.markLoaded()
         await shot("1-start")
         await store.open(root, remember: false)
         await shot("2-leer")
-        let titles = [("Die Verwandlung", "Franz Kafka", true), ("Der Schimmelreiter", "Theodor Storm", true), ("Siddhartha", "Hermann Hesse", false), ("Buddenbrooks", "Thomas Mann", false), ("Effi Briest", "Theodor Fontane", false), ("Faust", "Johann Wolfgang von Goethe", false)]
+        let titles = [("Konflikte lösen durch Gewaltfreie Kommunikation", "Marshall B. Rosenberg", true), ("Der Schimmelreiter", "Theodor Storm", true), ("Siddhartha", "Hermann Hesse", false), ("Buddenbrooks", "Thomas Mann", false), ("Effi Briest", "Theodor Fontane", false), ("Faust", "Johann Wolfgang von Goethe", false)]
         for (title, author, reading) in titles.reversed() {
             store.put(Book(title: title, author: author, isReading: reading, notes: [
                 BookNote(page: "5", text: "Gregor wacht als Ungeziefer auf und denkt zuerst an den verpassten Zug. Die Arbeit ist ihm wichtiger als sein eigener Körper."),
@@ -264,6 +267,22 @@ enum Screenshots {
         await shot("7e-todos-klein", size: NSSize(width: 1060, height: 640))
         app.section = .settings
         await shot("8-speicherort")
+        await shot("8b-status", size: NSSize(width: 230, height: 130), view: AnyView(StatusPopover(status: "In iCloud gesichert") {}))
+        application(.darkAqua)
+        app.section = .books
+        await shot("d1-buecher")
+        app.openBook = store.books.first?.id
+        await shot("d2-buch")
+        app.openDay = nil
+        app.section = .notes
+        await shot("d3-notizen")
+        app.section = .todos
+        await shot("d4-todos")
+        for book in store.books.dropFirst() { store.editBook(book.id) { $0.isReading = false } }
+        app.section = .books
+        await shot("d5-ein-buch")
+        application(.aqua)
+        await shot("3c-ein-buch")
         await shot("9-eintragen", size: NSSize(width: 740, height: 402), view: AnyView(BookEditor(book: nil)))
         try? FileManager.default.removeItem(at: root)
     }

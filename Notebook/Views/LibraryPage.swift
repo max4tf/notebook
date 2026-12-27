@@ -23,9 +23,9 @@ struct LibraryPage: View {
                     Button { app.editor = BookEditorTarget() } label: {
                         Image(systemName: "plus")
                             .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(width: 44, height: 44)
-                            .background(Theme.cover, in: Circle())
+                            .background(Theme.accent, in: Circle())
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
@@ -41,8 +41,12 @@ struct LibraryPage: View {
                 if store.books.isEmpty, app.query.isEmpty { empty }
                 if !reading.isEmpty {
                     heading("Lese ich gerade")
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 400), spacing: 20, alignment: .top)], spacing: 20) {
-                        ForEach(reading) { ReadingCard(book: $0) }
+                    if reading.count == 1, let book = reading.first {
+                        ReadingCard(book: book, isLarge: true)
+                    } else {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 400), spacing: 20, alignment: .top)], spacing: 20) {
+                            ForEach(reading) { ReadingCard(book: $0) }
+                        }
                     }
                     .padding(.bottom, 38)
                 }
@@ -89,7 +93,7 @@ struct LibraryPage: View {
         }
         .padding(36)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white, in: RoundedRectangle(cornerRadius: 24))
+        .card(radius: 24)
     }
 
     private func todoRow(_ todo: Todo) -> some View {
@@ -98,13 +102,13 @@ struct LibraryPage: View {
             app.section = .todos
         } label: {
             HStack(spacing: 14) {
-                Image(systemName: todo.isDone ? "checkmark.circle.fill" : "circle").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.cover)
+                Image(systemName: todo.isDone ? "checkmark.circle.fill" : "circle").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.accent)
                 Text(todo.text).strikethrough(todo.isDone).lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 if let due = todo.due, !todo.isDone { Text(DateText.due(due)).foregroundStyle(Theme.muted) }
             }
             .padding(16)
-            .background(.white, in: RoundedRectangle(cornerRadius: 16))
+            .card(radius: 16)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -118,7 +122,7 @@ struct LibraryPage: View {
             app.section = .notes
         } label: {
             HStack(spacing: 16) {
-                RoundedRectangle(cornerRadius: 4).fill(PanelColors.day(pad.day).fill).frame(width: 12, height: 36)
+                Image(systemName: "calendar").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.accent).frame(width: 20)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(DateText.weekday(pad.day)).font(Theme.body(15, 600))
                     Text(hit?.text.replacingOccurrences(of: "\n", with: " ") ?? "").foregroundStyle(Theme.muted).lineLimit(1)
@@ -126,7 +130,7 @@ struct LibraryPage: View {
                 Spacer(minLength: 0)
             }
             .padding(14)
-            .background(.white, in: RoundedRectangle(cornerRadius: 16))
+            .card(radius: 16)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -135,34 +139,55 @@ struct LibraryPage: View {
 
 private struct ReadingCard: View {
     let book: Book
+    var isLarge = false
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        HStack(alignment: .top, spacing: 22) {
-            CoverView(book: book, titleSize: 17).frame(width: 138)
+        HStack(alignment: isLarge ? .center : .top, spacing: isLarge ? 44 : 22) {
+            CoverView(book: book, titleSize: isLarge ? 26 : 17).frame(width: isLarge ? 212 : 138)
             VStack(alignment: .leading, spacing: 0) {
-                Text(book.title).font(Theme.display(22)).lineLimit(2).padding(.top, 2)
-                if !book.author.isEmpty { Text(book.author).foregroundStyle(Theme.muted).lineLimit(1).padding(.top, 2) }
-                Text(book.notes.last?.text ?? "Noch keine Notiz.")
-                    .font(Theme.body(16)).lineSpacing(3).lineLimit(4).padding(.top, 14)
-                Spacer(minLength: 12)
-                Button("Notiz schreiben") {
-                    app.wantsWriting = true
-                    app.openBook = book.id
+                Text(book.title)
+                    .font(Theme.display(isLarge ? 38 : 21))
+                    .lineSpacing(-3)
+                    .lineLimit(isLarge ? 3 : 2)
+                    .minimumScaleFactor(0.8)
+                    .padding(.top, 2)
+                if !book.author.isEmpty {
+                    Text(book.author).font(Theme.body(isLarge ? 17 : 15)).foregroundStyle(Theme.muted).lineLimit(1).padding(.top, isLarge ? 8 : 3)
                 }
-                .buttonStyle(SoftButton())
+                Text(book.notes.last?.text ?? "Noch keine Notiz.")
+                    .font(Theme.body(isLarge ? 18 : 16)).lineSpacing(4).lineLimit(isLarge ? 3 : 4)
+                    .foregroundStyle(book.notes.isEmpty ? Theme.muted : Theme.ink)
+                    .padding(.top, isLarge ? 20 : 12)
+                if isLarge { Color.clear.frame(height: 26) } else { Spacer(minLength: 12) }
+                HStack(spacing: 10) {
+                    if isLarge {
+                        write.buttonStyle(FilledButton())
+                        if !book.notes.isEmpty { Button(book.countText) { app.openBook = book.id }.buttonStyle(SoftButton(height: 44)) }
+                    } else {
+                        write.buttonStyle(SoftButton())
+                    }
+                }
             }
+            .frame(maxWidth: 620, alignment: .leading)
             Spacer(minLength: 0)
         }
-        .frame(height: 207)
-        .padding(20)
-        .background(.white, in: RoundedRectangle(cornerRadius: 24))
+        .frame(height: isLarge ? 318 : 207)
+        .padding(isLarge ? 32 : 20)
+        .card(radius: isLarge ? 28 : 24)
         .contentShape(RoundedRectangle(cornerRadius: 24))
         .onTapGesture { app.openBook = book.id }
         .accessibilityAction(named: "Öffnen") { app.openBook = book.id }
         .contextMenu {
             Button("Öffnen") { app.openBook = book.id }
             Button("Buch bearbeiten …") { app.editor = BookEditorTarget(book: book) }
+        }
+    }
+
+    private var write: some View {
+        Button("Notiz schreiben") {
+            app.wantsWriting = true
+            app.openBook = book.id
         }
     }
 }
@@ -217,7 +242,7 @@ struct BookEditor: View {
                         CoverView(book: book)
                     } else {
                         VStack(spacing: 8) {
-                            Image(systemName: "photo").symbolRenderingMode(.monochrome).font(.system(size: 30)).foregroundStyle(Theme.cover)
+                            Image(systemName: "photo").symbolRenderingMode(.monochrome).font(.system(size: 30)).foregroundStyle(Theme.accent)
                             Text("Cover hochladen").font(Theme.body(15, 600))
                             Text("Bild hierher ziehen oder klicken").font(Theme.body(14)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                         }
@@ -259,10 +284,9 @@ struct BookEditor: View {
         .frame(height: 330)
         .padding(EdgeInsets(top: 36, leading: 40, bottom: 36, trailing: 40))
         .frame(width: 740)
-        .background(.white)
+        .background(Theme.card)
         .font(Theme.body())
         .foregroundStyle(Theme.ink)
-        .preferredColorScheme(.light)
         .onAppear {
             title = book?.title ?? ""
             author = book?.author ?? ""

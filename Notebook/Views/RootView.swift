@@ -29,8 +29,7 @@ struct RootView: View {
         .ignoresSafeArea()
         .font(Theme.body())
         .foregroundStyle(Theme.ink)
-        .tint(Theme.cover)
-        .preferredColorScheme(.light)
+        .tint(Theme.accent)
         .onChange(of: lock.isLocked) { if lock.isLocked { app.editor = nil } }
         .sheet(item: $app.editor) { BookEditor(book: $0.book) }
         .alert("Das hat nicht geklappt", isPresented: Binding(get: { store.errorText != nil }, set: { if !$0 { store.errorText = nil } })) {
@@ -63,6 +62,8 @@ struct RootView: View {
 struct Rail: View {
     @Environment(AppModel.self) private var app
     @Environment(NotebookStore.self) private var store
+    @Environment(UpdateChecker.self) private var updater
+    @State private var isShowingStatus = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -77,21 +78,21 @@ struct Rail: View {
             item("Todos", "checklist", isOn: app.section == .todos) { app.section = .todos }
             item("Suchen", "magnifyingglass", isOn: false) { app.search() }
             Spacer(minLength: 20)
-            item(status, symbol, isOn: app.section == .settings) { app.section = .settings }
-            Text(status)
-                .font(Theme.body(12))
-                .foregroundStyle(Theme.coverText)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(width: 70)
-                .padding(.top, -8)
-                .accessibilityHidden(true)
-            UpdateButton().padding(.top, 6)
+            item(status, symbol, isOn: app.section == .settings) { isShowingStatus = true }
+                .overlay(alignment: .topTrailing) {
+                    if updater.isReady { Circle().fill(Theme.band).frame(width: 9, height: 9).padding(9) }
+                }
+                .popover(isPresented: $isShowingStatus, arrowEdge: .trailing) {
+                    StatusPopover(status: status) {
+                        isShowingStatus = false
+                        app.section = .settings
+                    }
+                }
         }
-        .padding(EdgeInsets(top: 64, leading: 0, bottom: 16, trailing: 0))
-        .frame(width: 88)
+        .padding(EdgeInsets(top: 64, leading: 0, bottom: 18, trailing: 0))
+        .frame(width: 84)
         .frame(maxHeight: .infinity)
-        .background(Theme.cover)
+        .background(Theme.rail)
     }
 
     private func item(_ title: String, _ symbol: String, isOn: Bool, action: @escaping () -> Void) -> some View {
@@ -117,41 +118,38 @@ struct Rail: View {
     }
 
     private var status: String {
-        guard isInCloud else { return "Auf diesem Mac" }
-        return store.isUploaded ? "In iCloud gesichert" : "Wird hochgeladen"
+        guard isInCloud else { return "Auf diesem Mac gesichert" }
+        return store.isUploaded ? "In iCloud gesichert" : "Wird in iCloud hochgeladen"
     }
 }
 
-struct UpdateButton: View {
+struct StatusPopover: View {
+    let status: String
+    let onSettings: () -> Void
     @Environment(UpdateChecker.self) private var updater
-    @State private var isHovered = false
 
     var body: some View {
-        Button {
-            if case .ready = updater.state {
-                updater.installAndRelaunch()
-            } else {
-                Task { await updater.check(userInitiated: true) }
+        VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(status).font(Theme.body(15, 600)).foregroundStyle(Theme.ink)
+                Text("Version \(updater.currentVersion)").font(Theme.body(13)).foregroundStyle(Theme.muted)
             }
-        } label: {
-            Text(title)
-                .font(Theme.body(12, isReady ? 600 : 400))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(isReady ? Theme.band : Theme.coverText)
-                .underline(isHovered && !isBusy)
-                .frame(width: 76)
-                .frame(minHeight: 34)
-                .contentShape(Rectangle())
+            .padding(.horizontal, 8)
+            .padding(.bottom, 8)
+            Button(updateTitle) {
+                if updater.isReady {
+                    updater.installAndRelaunch()
+                } else {
+                    Task { await updater.check(userInitiated: true) }
+                }
+            }
+            .disabled(isBusy)
+            Button("Einstellungen", action: onSettings)
         }
-        .buttonStyle(.plain)
-        .disabled(isBusy)
-        .onHover { isHovered = $0 }
-        .help("Version \(updater.currentVersion)")
-    }
-
-    private var isReady: Bool {
-        if case .ready = updater.state { return true }
-        return false
+        .buttonStyle(TextButton(height: 32))
+        .padding(14)
+        .frame(width: 230, alignment: .leading)
+        .background(Theme.card)
     }
 
     private var isBusy: Bool {
@@ -161,10 +159,10 @@ struct UpdateButton: View {
         }
     }
 
-    private var title: String {
+    private var updateTitle: String {
         switch updater.state {
-        case .checking: "Sucht …"
-        case .downloading: "Lädt Update …"
+        case .checking: "Sucht nach Updates …"
+        case .downloading(let version): "Lädt Version \(version) …"
         case .ready(let version): "Neu starten für \(version)"
         default: "Nach Updates prüfen"
         }
@@ -219,7 +217,7 @@ struct ClosedNotebook: View {
             .foregroundStyle(Theme.cover)
             .padding(EdgeInsets(top: 20, leading: 20, bottom: 24, trailing: 12))
             .frame(width: 208, alignment: .leading)
-            .background(.white, in: RoundedRectangle(cornerRadius: 3))
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 3))
             .padding(.leading, 50)
             .padding(.top, 84)
         }

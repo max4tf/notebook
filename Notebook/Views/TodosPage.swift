@@ -12,8 +12,6 @@ struct TodosPage: View {
     @State private var isClearing = false
     @State private var isPickingDay = false
 
-    private let colors = PanelColors.todos
-
     private var open: [Todo] {
         store.todos.enumerated().filter { !$0.element.isDone }.sorted {
             ($0.element.due ?? .distantFuture, $0.offset) < ($1.element.due ?? .distantFuture, $1.offset)
@@ -27,11 +25,11 @@ struct TodosPage: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            openPanel
-            donePanel
+        HStack(alignment: .top, spacing: 28) {
+            openList
+            doneList.frame(width: 288)
         }
-        .padding(20)
+        .padding(EdgeInsets(top: 30, leading: 40, bottom: 24, trailing: 28))
         .onAppear { isWriting = true }
         .onChange(of: app.writeRequest) { isWriting = true }
         .confirmationDialog("Dieses Todo löschen?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { todo in
@@ -47,60 +45,51 @@ struct TodosPage: View {
         }
     }
 
-    private var openPanel: some View {
+    private var openList: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: -14) {
-                Text("Zu tun").font(Theme.display(19, 600))
-                Text("\(open.count)").font(Theme.display(108)).tracking(-5)
-            }
-            .lineLimit(1)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(open.count) offene Todos")
+            Text("Todos").font(Theme.display(32))
+            Text(open.isEmpty ? "Nichts offen" : "\(open.count) offen").font(Theme.body(16)).foregroundStyle(Theme.muted).padding(.bottom, 18)
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
+                LazyVStack(alignment: .leading, spacing: 2) {
                     if open.isEmpty {
-                        Text(done.isEmpty ? "Schreib unten dein erstes Todo." : "Alles erledigt.").font(Theme.body(18))
+                        Text(done.isEmpty ? "Schreib unten dein erstes Todo." : "Alles erledigt.")
+                            .font(Theme.body(18)).foregroundStyle(Theme.muted).padding(.leading, 18).padding(.top, 10)
                     }
                     ForEach(open) { row($0) }
                 }
-                .padding(.vertical, 24)
+                .padding(.bottom, 20)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            composer.padding(.horizontal, -14)
+            .padding(.leading, -14)
+            composer
         }
-        .foregroundStyle(colors.ink)
-        .padding(EdgeInsets(top: 26, leading: 38, bottom: 24, trailing: 30))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(colors.fill, in: RoundedRectangle(cornerRadius: 30))
     }
 
-    private var donePanel: some View {
+    private var doneList: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Erledigt").font(Theme.display(19, 600))
+                Text("Erledigt").font(Theme.body(15, 600))
                 Spacer()
                 if !done.isEmpty {
                     MoreMenu { Button("Alle erledigten löschen …", role: .destructive) { isClearing = true } }
                 }
             }
-            .frame(height: 28)
+            .padding(EdgeInsets(top: 14, leading: 20, bottom: 6, trailing: 12))
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    if done.isEmpty { Text("Noch nichts abgehakt.").foregroundStyle(Theme.muted) }
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if done.isEmpty { Text("Noch nichts abgehakt.").foregroundStyle(Theme.muted).padding(.leading, 12) }
                     ForEach(done) { row($0) }
                 }
-                .padding(.vertical, 18)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(EdgeInsets(top: 0, leading: 8, bottom: 14, trailing: 8))
             }
         }
-        .padding(EdgeInsets(top: 24, leading: 26, bottom: 16, trailing: 16))
-        .frame(width: 300)
-        .frame(maxHeight: .infinity, alignment: .topLeading)
-        .background(.white, in: RoundedRectangle(cornerRadius: 30))
+        .card(radius: 22)
     }
 
     private func row(_ todo: Todo) -> some View {
-        TodoRow(todo: todo, colors: todo.isDone ? PanelColors() : colors) {
+        TodoRow(todo: todo) {
             withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) { store.toggleTodo(todo.id) }
         } onEdit: {
             editing = todo.id
@@ -116,7 +105,7 @@ struct TodosPage: View {
         HStack(spacing: 8) {
             TextField("", text: $draft)
                 .textFieldStyle(.plain)
-                .placeholder("Was steht an?", isShown: draft.isEmpty, color: colors.ink.opacity(0.75))
+                .placeholder("Was steht an?", isShown: draft.isEmpty, color: Theme.muted)
                 .font(Theme.body(17))
                 .focused($isWriting)
                 .onSubmit(save)
@@ -128,7 +117,7 @@ struct TodosPage: View {
                 }
                 .font(Theme.body(15, 600))
                 .padding(.horizontal, 13)
-                .frame(height: 46)
+                .frame(height: 42)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -148,19 +137,19 @@ struct TodosPage: View {
                             isPickingDay = false
                         }
                         .buttonStyle(TextButton())
-                        .padding(.bottom, 12)
                     }
                 }
-                .background(.white)
+                .padding(18)
+                .background(Theme.card)
             }
-            if editing != nil { Button("Abbrechen", action: clear).buttonStyle(TextButton(height: 46, color: colors.ink)) }
+            if editing != nil { Button("Abbrechen", action: clear).buttonStyle(TextButton(height: 42)) }
             Button(editing == nil ? "Hinzufügen" : "Speichern", action: save)
-                .buttonStyle(FilledButton(height: 46))
+                .buttonStyle(FilledButton(height: 42))
                 .fixedSize()
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .padding(EdgeInsets(top: 9, leading: 22, bottom: 9, trailing: 9))
-        .background(colors.soft, in: RoundedRectangle(cornerRadius: 32))
+        .padding(EdgeInsets(top: 8, leading: 19, bottom: 8, trailing: 8))
+        .card(radius: 29)
     }
 
     private func save() {
@@ -186,45 +175,45 @@ struct TodosPage: View {
 
 private struct TodoRow: View {
     let todo: Todo
-    let colors: PanelColors
     let onToggle: () -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
     @State private var isHovered = false
 
+    private var isOverdue: Bool { (todo.due ?? .distantFuture) < Calendar.current.startOfDay(for: .now) }
+
     private var detail: String? {
-        if todo.isDone { return todo.doneOn.map(DateText.due) }
-        guard let due = todo.due else { return nil }
-        return due < Calendar.current.startOfDay(for: .now) ? "Überfällig: \(DateText.due(due))" : DateText.due(due)
+        todo.due.map { isOverdue ? "Überfällig seit \(DateText.due($0).lowercasedIfRelative)" : DateText.due($0) }
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 8) {
             Button(action: onToggle) {
                 Image(systemName: todo.isDone ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: todo.isDone ? 18 : 22, weight: .medium))
-                    .foregroundStyle(colors.label)
-                    .frame(width: 34, height: 34)
+                    .font(.system(size: todo.isDone ? 17 : 21, weight: .regular))
+                    .foregroundStyle(todo.isDone ? Theme.muted : Theme.accent)
+                    .frame(width: 34, height: todo.isDone ? 30 : 34)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(todo.isDone ? "Wieder öffnen: \(todo.text)" : "Abhaken: \(todo.text)")
             VStack(alignment: .leading, spacing: 1) {
                 Text(todo.text)
-                    .font(Theme.body(todo.isDone ? 16 : 18))
+                    .font(Theme.body(todo.isDone ? 15 : 18))
+                    .foregroundStyle(todo.isDone ? Theme.muted : Theme.ink)
                     .strikethrough(todo.isDone)
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
-                if let detail { Text(detail).font(Theme.body(14, todo.isDone ? 400 : 600)) }
+                if let detail, !todo.isDone {
+                    Text(detail).font(Theme.body(14, isOverdue ? 600 : 400)).foregroundStyle(isOverdue ? Theme.accent : Theme.muted)
+                }
             }
-            .foregroundStyle(todo.isDone ? Theme.muted : colors.ink)
-            .frame(maxWidth: 600, alignment: .leading)
-            .padding(.top, todo.isDone ? 6 : 4)
+            .padding(.top, 5)
             Spacer(minLength: 0)
-            MoreMenu(color: colors.ink) { actions }.opacity(isHovered ? 1 : 0).padding(.top, 3)
+            MoreMenu { actions }.opacity(isHovered ? 1 : 0).padding(.top, 2)
         }
-        .padding(.leading, -6)
-        .padding(.bottom, 6)
+        .padding(EdgeInsets(top: 6, leading: 6, bottom: 8, trailing: 8))
+        .background(isHovered ? (todo.isDone ? Theme.selected : Theme.card) : .clear, in: RoundedRectangle(cornerRadius: 14))
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         .contextMenu { actions }
@@ -237,4 +226,8 @@ private struct TodoRow: View {
         }
         Button("Löschen …", role: .destructive, action: onDelete)
     }
+}
+
+private extension String {
+    var lowercasedIfRelative: String { self == "Gestern" ? "gestern" : self }
 }

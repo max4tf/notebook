@@ -28,6 +28,33 @@ final class AppModel {
     var editing: [UUID: UUID] = [:]
     var drafts: [UUID: String] = [:]
     var draftPages: [UUID: String] = [:]
+    enum Appearance: String, CaseIterable {
+        case system, light, dark
+
+        var title: String {
+            switch self {
+            case .system: "Wie der Mac"
+            case .light: "Hell"
+            case .dark: "Dunkel"
+            }
+        }
+
+        @MainActor func apply() {
+            switch self {
+            case .system: NSApplication.shared.appearance = nil
+            case .light: NSApplication.shared.appearance = NSAppearance(named: .aqua)
+            case .dark: NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
+            }
+        }
+    }
+
+    var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "aussehen") ?? "") ?? .system {
+        didSet {
+            UserDefaults.standard.set(appearance.rawValue, forKey: "aussehen")
+            appearance.apply()
+        }
+    }
+
     var ownerName: String {
         didSet { UserDefaults.standard.set(ownerName, forKey: "name") }
     }

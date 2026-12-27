@@ -37,6 +37,11 @@ final class UpdateChecker {
         }
     }
 
+    var isReady: Bool {
+        if case .ready = state { return true }
+        return false
+    }
+
     var canInstall: Bool {
         let path = Bundle.main.bundlePath
         guard !path.contains("/AppTranslocation/"), !path.hasPrefix("/Volumes/") else { return false }
