@@ -48,6 +48,7 @@ struct RootView: View {
     @ViewBuilder private var page: some View {
         switch app.section {
         case .notes: NotesPage()
+        case .todos: TodosPage()
         case .settings: StoragePage()
         default:
             if let book = store.book(app.openBook) {
@@ -73,6 +74,7 @@ struct Rail: View {
                 app.openDay = nil
                 app.section = .notes
             }
+            item("Todos", "checklist", isOn: app.section == .todos) { app.section = .todos }
             item("Suchen", "magnifyingglass", isOn: false) { app.search() }
             Spacer(minLength: 20)
             item(status, symbol, isOn: app.section == .settings) { app.section = .settings }
@@ -80,6 +82,8 @@ struct Rail: View {
                 .font(Theme.body(12))
                 .foregroundStyle(Theme.coverText)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 70)
                 .padding(.top, -8)
                 .accessibilityHidden(true)
             UpdateButton().padding(.top, 6)

@@ -61,6 +61,18 @@ struct DayPad: Identifiable, Equatable, Sendable {
     }
 }
 
+struct Todo: Identifiable, Equatable, Sendable {
+    var id = UUID()
+    var text: String
+    var isDone = false
+    var due: Date?
+    var doneOn: Date?
+
+    func sameContent(as other: Todo) -> Bool {
+        text == other.text && isDone == other.isDone && due == other.due
+    }
+}
+
 enum DateText {
     private static func formatter(_ format: String) -> DateFormatter {
         let formatter = DateFormatter()
@@ -84,6 +96,13 @@ enum DateText {
         let weekday = formatter("EEEE").string(from: day)
         let title = title(day)
         return title == weekday ? weekday : "\(title), \(weekday)"
+    }
+
+    static func due(_ day: Date) -> String {
+        if Calendar.current.isDateInToday(day) { return "Heute" }
+        if Calendar.current.isDateInTomorrow(day) { return "Morgen" }
+        if Calendar.current.isDateInYesterday(day) { return "Gestern" }
+        return formatter("EE, d. MMMM").string(from: day)
     }
 
     static func title(_ day: Date) -> String {

@@ -3,7 +3,7 @@ import Observation
 import UniformTypeIdentifiers
 
 enum Section: Hashable {
-    case books, notes, settings
+    case books, notes, todos, settings
 }
 
 struct BookEditorTarget: Identifiable {
@@ -40,6 +40,11 @@ final class AppModel {
     func search() {
         section = .books
         wantsSearch = true
+    }
+
+    func newTodo() {
+        section = .todos
+        writeRequest += 1
     }
 
     func writeToday() {

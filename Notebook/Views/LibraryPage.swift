@@ -6,6 +6,7 @@ struct LibraryPage: View {
     @FocusState private var isSearching: Bool
 
     private var shown: [Book] { store.books.filter { $0.matches(app.query) } }
+    private var todos: [Todo] { app.query.isEmpty ? [] : store.todos.filter { $0.text.localizedStandardContains(app.query) } }
     private var days: [DayPad] { app.query.isEmpty ? [] : store.pads.filter { $0.matches(app.query) } }
 
     var body: some View {
@@ -55,8 +56,13 @@ struct LibraryPage: View {
                 if !days.isEmpty {
                     heading("Notizen")
                     VStack(spacing: 8) { ForEach(days) { dayRow($0) } }
+                        .padding(.bottom, 38)
                 }
-                if !app.query.isEmpty, shown.isEmpty, days.isEmpty {
+                if !todos.isEmpty {
+                    heading("Todos")
+                    VStack(spacing: 8) { ForEach(todos) { todoRow($0) } }
+                }
+                if !app.query.isEmpty, shown.isEmpty, days.isEmpty, todos.isEmpty {
                     Text("Nichts gefunden.").font(Theme.body(17))
                 }
             }
@@ -84,6 +90,24 @@ struct LibraryPage: View {
         .padding(36)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.white, in: RoundedRectangle(cornerRadius: 24))
+    }
+
+    private func todoRow(_ todo: Todo) -> some View {
+        Button {
+            app.query = ""
+            app.section = .todos
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: todo.isDone ? "checkmark.circle.fill" : "circle").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.cover)
+                Text(todo.text).strikethrough(todo.isDone).lineLimit(2).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if let due = todo.due, !todo.isDone { Text(DateText.due(due)).foregroundStyle(Theme.muted) }
+            }
+            .padding(16)
+            .background(.white, in: RoundedRectangle(cornerRadius: 16))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func dayRow(_ pad: DayPad) -> some View {

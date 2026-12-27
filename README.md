@@ -14,6 +14,7 @@ Ein Ordner in iCloud Drive, eine Markdown-Datei pro Buch und pro Tag:
 Notebook/
   Bücher/Die Verwandlung.md
   Notizen/2026-12-27.md
+  Todos.md
   Cover/Die Verwandlung 4F21A0.jpg
 ```
 
@@ -34,6 +35,15 @@ Text der Notiz
 Ändern zwei Geräte dieselbe Datei, führt die App die Notizen einzeln zusammen. Haben beide dieselbe Notiz geändert, bleiben beide Fassungen stehen.
 
 Notizen eines Tages stehen mit Uhrzeit in einer Datei. Lose Textdateien im Ordner „Notizen“ übernimmt die App in den Tag ihrer letzten Änderung und legt das Original in den Papierkorb.
+
+## Todos
+
+`Todos.md` ist eine normale Checkliste und lässt sich überall bearbeiten:
+
+```
+- [ ] Buch zurückgeben (bis 30.12.2026)
+- [x] Regal ausmisten (erledigt 27.12.2026)
+```
 
 ## Sperre
 

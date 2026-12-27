@@ -89,6 +89,9 @@ struct NotebookApp: App {
                 Button("Neue Notiz") { app.writeToday() }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                     .disabled(store.folder == nil || lock.isLocked)
+                Button("Neues Todo") { app.newTodo() }
+                    .keyboardShortcut("t")
+                    .disabled(store.folder == nil || lock.isLocked)
             }
         }
     }

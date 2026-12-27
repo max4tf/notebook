@@ -19,6 +19,10 @@ enum Merge {
         return result
     }
 
+    static func todos(mine: [Todo], base: [Todo], theirs: [Todo]) -> [Todo] {
+        entries(mine: mine, base: base, theirs: theirs) { $0.sameContent(as: $1) }
+    }
+
     static func pad(mine: DayPad, base: DayPad?, theirs: DayPad) -> DayPad {
         var result = mine
         result.entries = entries(mine: mine.entries, base: base?.entries ?? [], theirs: theirs.entries) { $0.sameContent(as: $1) }

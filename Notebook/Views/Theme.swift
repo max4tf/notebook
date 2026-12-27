@@ -56,7 +56,7 @@ struct OutlineButton: ButtonStyle {
             .padding(.horizontal, 20)
             .frame(minHeight: height)
             .background(Theme.cover.opacity(configuration.isPressed ? 0.1 : 0), in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.cover, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: height / 2 - 1, style: .circular).strokeBorder(Theme.cover, lineWidth: 1.5))
             .contentShape(Rectangle())
     }
 }
@@ -127,8 +127,8 @@ struct InputField: View {
             .focused($focused)
             .padding(.horizontal, 16)
             .frame(height: height)
-            .background(.white, in: RoundedRectangle(cornerRadius: radius))
-            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(focused ? Theme.cover : Theme.field, lineWidth: focused ? 1.5 : 1))
+            .background(.white, in: RoundedRectangle(cornerRadius: min(radius, height / 2 - 1), style: .circular))
+            .overlay(RoundedRectangle(cornerRadius: min(radius, height / 2 - 1), style: .circular).strokeBorder(focused ? Theme.cover : Theme.field, lineWidth: focused ? 1.5 : 1))
             .contentShape(Rectangle())
             .onTapGesture { focused = true }
             .accessibilityLabel(placeholder)

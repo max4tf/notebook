@@ -131,6 +131,37 @@ enum FileFormat {
         return [title, text].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
+    static func encode(_ todos: [Todo]) -> String {
+        "# Todos\n\n" + todos.map { todo in
+            var line = "- [\(todo.isDone ? "x" : " ")] \(oneLine(todo.text))"
+            if let due = todo.due { line += " (bis \(DateText.file(due)))" }
+            if todo.isDone, let doneOn = todo.doneOn { line += " (erledigt \(DateText.file(doneOn)))" }
+            return line + "\n"
+        }.joined()
+    }
+
+    static func decodeTodos(_ raw: String) -> [Todo] {
+        split(raw).body.compactMap { line in
+            var text = line.trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty, !text.hasPrefix("#") else { return nil }
+            var todo = Todo(text: "")
+            if let match = text.firstMatch(of: #/^[-*+]\s+(?:\[([ xX]?)\]\s*)?/#) {
+                todo.isDone = match.output.1.map { $0.lowercased() == "x" } ?? false
+                text = String(text[match.range.upperBound...])
+            }
+            if todo.isDone, let match = text.firstMatch(of: #/\s*\(erledigt (\d{1,2}\.\d{1,2}\.\d{4})\)$/#) {
+                todo.doneOn = DateText.parse(String(match.output.1))
+                text = String(text[..<match.range.lowerBound])
+            }
+            if let match = text.firstMatch(of: #/\s*\(bis (\d{1,2}\.\d{1,2}\.\d{4})\)$/#), let due = DateText.parse(String(match.output.1)) {
+                todo.due = due
+                text = String(text[..<match.range.lowerBound])
+            }
+            todo.text = text.trimmingCharacters(in: .whitespaces)
+            return todo.text.isEmpty ? nil : todo
+        }
+    }
+
     static func fileName(_ title: String) -> String {
         let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters).union(.newlines)
         var name = title.components(separatedBy: forbidden).joined(separator: " ")

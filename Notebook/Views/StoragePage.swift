@@ -13,7 +13,7 @@ struct StoragePage: View {
                 Text("Einstellungen").font(Theme.display(32)).padding(.bottom, 28)
                 section {
                     Text(store.folder?.isInCloud == true ? "Dein Ordner in iCloud Drive" : "Dein Ordner auf diesem Mac").font(Theme.display(22))
-                    Text("Jedes Buch und jeder Tag ist eine eigene Textdatei. \(store.folder?.isInCloud == true ? "Du kannst sie auch auf dem iPhone in der App „Dateien“ öffnen. " : "")Änderungen erscheinen hier von selbst.")
+                    Text("Jedes Buch und jeder Tag ist eine eigene Textdatei, dazu kommt eine für deine Todos. \(store.folder?.isInCloud == true ? "Du kannst sie auch auf dem iPhone in der App „Dateien“ öffnen. " : "")Änderungen erscheinen hier von selbst.")
                         .lineSpacing(3).foregroundStyle(Theme.muted)
                     Text(path).font(Theme.body(15, 600)).textSelection(.enabled)
                     HStack(spacing: 12) {

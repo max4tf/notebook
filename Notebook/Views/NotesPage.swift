@@ -250,6 +250,7 @@ struct NotesPage: View {
 struct MonthCalendar: View {
     let selected: Date
     let marked: Set<Date>
+    let allowsAll: Bool
     let onPick: (Date) -> Void
     @State private var month: Date
 
@@ -259,9 +260,10 @@ struct MonthCalendar: View {
         return calendar
     }()
 
-    init(selected: Date, marked: Set<Date>, onPick: @escaping (Date) -> Void) {
+    init(selected: Date, marked: Set<Date>, allowsAll: Bool = false, onPick: @escaping (Date) -> Void) {
         self.selected = selected
         self.marked = marked
+        self.allowsAll = allowsAll
         self.onPick = onPick
         _month = State(initialValue: Self.calendar.dateInterval(of: .month, for: selected)?.start ?? selected)
     }
@@ -310,7 +312,7 @@ struct MonthCalendar: View {
         return Button { onPick(day) } label: {
             Text(DateText.number(day))
                 .font(Theme.body(14, hasNotes ? 600 : 400))
-                .foregroundStyle(isSelected ? .white : hasNotes ? Theme.ink : Theme.muted)
+                .foregroundStyle(isSelected ? .white : hasNotes || allowsAll ? Theme.ink : Theme.muted)
                 .frame(width: 36, height: 36)
                 .background(isSelected ? Theme.cover : .clear, in: RoundedRectangle(cornerRadius: 11))
                 .overlay(alignment: .bottom) {
@@ -319,7 +321,7 @@ struct MonthCalendar: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!hasNotes)
+        .disabled(!hasNotes && !allowsAll)
         .accessibilityLabel(DateText.weekday(day))
     }
 }

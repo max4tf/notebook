@@ -7,6 +7,7 @@ struct PanelColors: Equatable {
     var soft = Theme.desk
 
     static let today = PanelColors(hex: 0xF5B82E, ink: 0x241900, soft: 0xFFD673)
+    static let todos = PanelColors(hex: 0xCFDD5B, ink: 0x1F2B16, soft: 0xE2EC93)
     private static let past = [
         PanelColors(hex: 0x0E4A5A, ink: 0xFFFFFF, soft: 0x1D6072),
         PanelColors(hex: 0xF4B9C6, ink: 0x5A1230, soft: 0xFBD9E1),

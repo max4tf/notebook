@@ -14,6 +14,7 @@ final class NotebookStore {
     private(set) var folder: Folder?
     private(set) var books: [Book] = []
     private(set) var pads: [DayPad] = []
+    private(set) var todos: [Todo] = []
     private(set) var unreadable: [String] = []
     private(set) var isUploaded = true
     private(set) var isLoaded = false
@@ -21,6 +22,8 @@ final class NotebookStore {
 
     @ObservationIgnored private var files: [UUID: FileState] = [:]
     @ObservationIgnored private var dirty: Set<UUID> = []
+    @ObservationIgnored private var todosRaw: String?
+    private static let todosID = UUID()
     @ObservationIgnored private var signature = ""
     @ObservationIgnored private var revision = 0
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -59,6 +62,8 @@ final class NotebookStore {
         files = [:]
         books = []
         pads = []
+        todos = []
+        todosRaw = nil
         signature = ""
         if remember { UserDefaults.standard.set(root.path, forKey: Self.folderKey) }
         await reload(force: true)
@@ -125,6 +130,13 @@ final class NotebookStore {
             return pad
         }.sorted { $0.day > $1.day }
         files = state
+        todosRaw = snapshot.todos
+        var oldTodos = todos
+        todos = FileFormat.decodeTodos(snapshot.todos ?? "").map { item in
+            var item = item
+            if let match = oldTodos.firstIndex(where: { $0.sameContent(as: item) }) { item.id = oldTodos.remove(at: match).id }
+            return item
+        }
         unreadable = snapshot.unreadable
     }
 
@@ -173,6 +185,42 @@ final class NotebookStore {
         } else {
             put(pad)
         }
+    }
+
+    func addTodo(_ text: String, due: Date?) {
+        todos.append(Todo(text: text, due: due))
+        touch(Self.todosID)
+    }
+
+    func editTodo(_ id: UUID, text: String, due: Date?) {
+        guard let index = todos.firstIndex(where: { $0.id == id }) else { return }
+        todos[index].text = text
+        todos[index].due = due
+        touch(Self.todosID)
+    }
+
+    func toggleTodo(_ id: UUID) {
+        guard let index = todos.firstIndex(where: { $0.id == id }) else { return }
+        todos[index].isDone.toggle()
+        todos[index].doneOn = todos[index].isDone ? Calendar.current.startOfDay(for: .now) : nil
+        touch(Self.todosID)
+    }
+
+    func deleteTodos(_ ids: Set<UUID>) {
+        todos.removeAll { ids.contains($0.id) }
+        touch(Self.todosID)
+    }
+
+    private func saveTodos(_ folder: Folder) throws {
+        if FileManager.default.fileExists(atPath: folder.todos.path) {
+            guard let onDisk = folder.read(folder.todos) else { throw CocoaError(.fileReadUnknown) }
+            if onDisk != todosRaw {
+                todos = Merge.todos(mine: todos, base: FileFormat.decodeTodos(todosRaw ?? ""), theirs: FileFormat.decodeTodos(onDisk))
+            }
+        }
+        let raw = FileFormat.encode(todos)
+        try folder.write(raw, to: folder.todos)
+        todosRaw = raw
     }
 
     func editBook(_ id: UUID, _ change: (inout Book) -> Void) {
@@ -259,7 +307,9 @@ final class NotebookStore {
         for id in dirty {
             do {
                 try mergeFromDisk(id, folder: folder)
-                if let book = book(id) {
+                if id == Self.todosID {
+                    try saveTodos(folder)
+                } else if let book = book(id) {
                     try save(id, text: FileFormat.encode(book), title: book.title, directory: folder.books, folder: folder)
                 } else if let pad = pads.first(where: { $0.id == id }) {
                     try save(id, text: FileFormat.encode(pad), title: DateText.iso(pad.day), directory: folder.notes, folder: folder)

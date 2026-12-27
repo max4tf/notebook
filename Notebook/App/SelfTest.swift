@@ -15,6 +15,7 @@ enum SelfTest {
             format()
             await storage()
             await daily()
+            await todos()
             await locking()
             print(failures == 0 ? "Alle Tests bestanden" : "\(failures) Tests fehlgeschlagen")
             exit(failures == 0 ? 0 : 1)
@@ -139,6 +140,34 @@ enum SelfTest {
         try? FileManager.default.removeItem(at: root)
     }
 
+    private static func todos() async {
+        let day = DateText.parse("30.12.2026")
+        let list = [Todo(text: "Buch zurückgeben (Bücherei)", due: day), Todo(text: "Regal", isDone: true, due: day, doneOn: day)]
+        let back = FileFormat.decodeTodos(FileFormat.encode(list))
+        check(back.count == 2 && zip(back, list).allSatisfy { $0.sameContent(as: $1) } && back[1].doneOn == day, "Todos bleiben gleich")
+        check(FileFormat.decodeTodos("# Todos\n- Milch\n* [x] Brot\nEinfach so\n").map(\.text) == ["Milch", "Brot", "Einfach so"], "Von Hand geschriebene Todos")
+
+        let root = temporary()
+        let folder = Folder(root: root)
+        let store = NotebookStore()
+        await store.open(root, remember: false)
+        store.addTodo("Eins", due: nil)
+        store.addTodo("Zwei", due: day)
+        store.flush()
+        let raw = folder.read(folder.todos) ?? ""
+        try? folder.write(raw.replacingOccurrences(of: "- [ ] Eins", with: "- [x] Eins") + "- [ ] Vom Handy\n", to: folder.todos)
+        store.addTodo("Vom Mac", due: nil)
+        store.flush()
+        check(Set(store.todos.map(\.text)) == ["Eins", "Zwei", "Vom Mac", "Vom Handy"] && store.todos.count == 4 && store.todos.first { $0.text == "Eins" }?.isDone == true, "Todos von Mac und Handy werden zusammengeführt")
+        if let id = store.todos.first(where: { $0.text == "Zwei" })?.id { store.toggleTodo(id) }
+        store.deleteTodos(Set(store.todos.filter { $0.text == "Vom Mac" }.map(\.id)))
+        store.flush()
+        let again = NotebookStore()
+        await again.open(root, remember: false)
+        check(again.todos.count == 3 && again.todos.filter(\.isDone).count == 2 && again.pads.isEmpty && again.books.isEmpty, "Todos nach Neustart")
+        try? FileManager.default.removeItem(at: root)
+    }
+
     private static func locking() async {
         var allow = false
         let lock = AppLock(isEnabled: true, available: { true }, authenticate: { _ in allow })
@@ -211,6 +240,13 @@ enum Screenshots {
             store.addEntry(text, at: now.addingTimeInterval(Double(-days) * 86400))
         }
         await shot("3-buecher")
+        let midnight = Calendar.current.startOfDay(for: now)
+        for (text, offset) in [("Faust in der Bücherei verlängern", -1), ("Fazit zu Siddhartha schreiben", 0), ("Neue Romane für den Sommer aussuchen", 3)] {
+            store.addTodo(text, due: Calendar.current.date(byAdding: .day, value: offset, to: midnight))
+        }
+        store.addTodo("Lesezeichen kaufen", due: nil)
+        store.addTodo("Regal ausmisten", due: nil)
+        if let id = store.todos.last?.id { store.toggleTodo(id) }
         app.query = "roman"
         await shot("3b-suche")
         app.query = ""
@@ -223,6 +259,9 @@ enum Screenshots {
         await shot("7c-notizen-klein", size: NSSize(width: 1060, height: 640))
         app.openDay = store.pads[2].day
         await shot("7b-frueher")
+        app.section = .todos
+        await shot("7d-todos")
+        await shot("7e-todos-klein", size: NSSize(width: 1060, height: 640))
         app.section = .settings
         await shot("8-speicherort")
         await shot("9-eintragen", size: NSSize(width: 740, height: 402), view: AnyView(BookEditor(book: nil)))
