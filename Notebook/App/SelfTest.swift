@@ -211,15 +211,19 @@ enum Screenshots {
             store.addEntry(text, at: now.addingTimeInterval(Double(-days) * 86400))
         }
         await shot("3-buecher")
+        app.query = "roman"
+        await shot("3b-suche")
+        app.query = ""
         await shot("4-buecher-klein", size: NSSize(width: 1060, height: 640))
         app.openBook = store.books.first?.id
         await shot("5-buch")
         await shot("6-buch-klein", size: NSSize(width: 1060, height: 640))
         app.section = .notes
         await shot("7-notizen")
-        app.openDay = store.pads[1].day
-        await shot("7b-gestern")
-        app.section = .storage
+        await shot("7c-notizen-klein", size: NSSize(width: 1060, height: 640))
+        app.openDay = store.pads[2].day
+        await shot("7b-frueher")
+        app.section = .settings
         await shot("8-speicherort")
         await shot("9-eintragen", size: NSSize(width: 740, height: 402), view: AnyView(BookEditor(book: nil)))
         try? FileManager.default.removeItem(at: root)

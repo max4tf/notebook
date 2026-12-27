@@ -3,55 +3,142 @@ import SwiftUI
 struct LibraryPage: View {
     @Environment(AppModel.self) private var app
     @Environment(NotebookStore.self) private var store
+    @FocusState private var isSearching: Bool
 
-    private var heading: String {
-        switch app.section {
-        case .reading: "Lese ich gerade"
-        case .done: "Gelesen"
-        default: "Alle Bücher"
-        }
-    }
-
-    private var shown: [Book] {
-        store.books.filter {
-            switch app.section {
-            case .reading: $0.isReading
-            case .done: !$0.isReading
-            default: true
-            }
-        }.filter { $0.matches(app.query) }
-    }
+    private var shown: [Book] { store.books.filter { $0.matches(app.query) } }
+    private var days: [DayPad] { app.query.isEmpty ? [] : store.pads.filter { $0.matches(app.query) } }
 
     var body: some View {
         @Bindable var app = app
+        let reading = shown.filter(\.isReading)
+        let done = shown.filter { !$0.isReading }
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 12) {
-                    Text(heading).font(Theme.display(40)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(app.ownerName.isEmpty ? "Notebook" : "Notebook von \(app.ownerName)")
+                        .font(Theme.display(32)).lineLimit(1).minimumScaleFactor(0.7)
                     Spacer(minLength: 20)
-                    InputField(placeholder: "Bücher und Notizen durchsuchen", text: $app.query).frame(width: 262)
-                    Button("Buch eintragen") { app.editor = BookEditorTarget() }.buttonStyle(FilledButton()).fixedSize()
+                    InputField(placeholder: "Suchen", text: $app.query).focused($isSearching).frame(width: 250)
+                    Button { app.editor = BookEditorTarget() } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(Theme.cover, in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Buch eintragen")
+                    .accessibilityLabel("Buch eintragen")
                 }
-                .padding(.bottom, 40)
+                .padding(.bottom, 32)
 
                 if !store.unreadable.isEmpty {
                     Text("Diese Dateien konnten nicht gelesen werden: \(store.unreadable.joined(separator: ", "))")
                         .padding(.bottom, 24)
                 }
-
-                if shown.isEmpty, !app.query.isEmpty {
-                    Text("Kein Buch passt zu deiner Suche.").font(Theme.body(17))
-                } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 190), spacing: 30, alignment: .top)], alignment: .leading, spacing: 40) {
-                        ForEach(shown) { BookTile(book: $0) }
-                        if app.query.isEmpty, app.section != .done { AddTile() }
+                if store.books.isEmpty, app.query.isEmpty { empty }
+                if !reading.isEmpty {
+                    heading("Lese ich gerade")
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 400), spacing: 20, alignment: .top)], spacing: 20) {
+                        ForEach(reading) { ReadingCard(book: $0) }
                     }
-                    if shown.isEmpty, app.section == .done {
-                        Text("Markiere ein Buch als gelesen, dann steht es hier.").font(Theme.body(17))
+                    .padding(.bottom, 38)
+                }
+                if !done.isEmpty {
+                    heading("Gelesen")
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 200), spacing: 26, alignment: .top)], alignment: .leading, spacing: 32) {
+                        ForEach(done) { BookTile(book: $0) }
                     }
+                    .padding(.bottom, 38)
+                }
+                if !days.isEmpty {
+                    heading("Notizen")
+                    VStack(spacing: 8) { ForEach(days) { dayRow($0) } }
+                }
+                if !app.query.isEmpty, shown.isEmpty, days.isEmpty {
+                    Text("Nichts gefunden.").font(Theme.body(17))
                 }
             }
-            .padding(EdgeInsets(top: 40, leading: 48, bottom: 40, trailing: 48))
+            .padding(EdgeInsets(top: 30, leading: 40, bottom: 20, trailing: 40))
+        }
+        .onAppear { if app.wantsSearch { focusSearch() } }
+        .onChange(of: app.wantsSearch) { if app.wantsSearch { focusSearch() } }
+    }
+
+    private func focusSearch() {
+        app.wantsSearch = false
+        isSearching = true
+    }
+
+    private func heading(_ text: String) -> some View {
+        Text(text).font(Theme.display(20, 600)).padding(.bottom, 14).accessibilityAddTraits(.isHeader)
+    }
+
+    private var empty: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Welches Buch liest du gerade?").font(Theme.display(30))
+            Text("Trag es mit Cover ein und sammle hier deine Notizen dazu.").font(Theme.body(17)).foregroundStyle(Theme.muted)
+            Button("Buch eintragen") { app.editor = BookEditorTarget() }.buttonStyle(FilledButton(height: 48)).fixedSize()
+        }
+        .padding(36)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white, in: RoundedRectangle(cornerRadius: 24))
+    }
+
+    private func dayRow(_ pad: DayPad) -> some View {
+        let hit = pad.entries.first { $0.text.localizedStandardContains(app.query) } ?? pad.entries.first
+        return Button {
+            app.query = ""
+            app.openDay = Calendar.current.isDateInToday(pad.day) ? nil : pad.day
+            app.section = .notes
+        } label: {
+            HStack(spacing: 16) {
+                RoundedRectangle(cornerRadius: 4).fill(PanelColors.day(pad.day).fill).frame(width: 12, height: 36)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(DateText.weekday(pad.day)).font(Theme.body(15, 600))
+                    Text(hit?.text.replacingOccurrences(of: "\n", with: " ") ?? "").foregroundStyle(Theme.muted).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .background(.white, in: RoundedRectangle(cornerRadius: 16))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct ReadingCard: View {
+    let book: Book
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 22) {
+            CoverView(book: book, titleSize: 17).frame(width: 138)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(book.title).font(Theme.display(22)).lineLimit(2).padding(.top, 2)
+                if !book.author.isEmpty { Text(book.author).foregroundStyle(Theme.muted).lineLimit(1).padding(.top, 2) }
+                Text(book.notes.last?.text ?? "Noch keine Notiz.")
+                    .font(Theme.body(16)).lineSpacing(3).lineLimit(4).padding(.top, 14)
+                Spacer(minLength: 12)
+                Button("Notiz schreiben") {
+                    app.wantsWriting = true
+                    app.openBook = book.id
+                }
+                .buttonStyle(SoftButton())
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(height: 207)
+        .padding(20)
+        .background(.white, in: RoundedRectangle(cornerRadius: 24))
+        .contentShape(RoundedRectangle(cornerRadius: 24))
+        .onTapGesture { app.openBook = book.id }
+        .accessibilityAction(named: "Öffnen") { app.openBook = book.id }
+        .contextMenu {
+            Button("Öffnen") { app.openBook = book.id }
+            Button("Buch bearbeiten …") { app.editor = BookEditorTarget(book: book) }
         }
     }
 }
@@ -62,51 +149,23 @@ private struct BookTile: View {
 
     var body: some View {
         Button { app.openBook = book.id } label: {
-            VStack(alignment: .leading, spacing: 14) {
-                CoverView(book: book)
-                    .overlay(alignment: .bottomTrailing) {
-                        if book.isReading {
-                            Ribbon().fill(Theme.band).frame(width: 18, height: 58).offset(x: -16, y: 20)
-                        }
-                    }
+            VStack(alignment: .leading, spacing: 12) {
+                CoverView(book: book, titleSize: 18)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(book.title).font(Theme.body(15, 600)).lineLimit(3)
-                    if !book.author.isEmpty { Text(book.author).font(Theme.body(14)).foregroundStyle(Theme.muted).lineLimit(2) }
-                    Text(book.countText).font(Theme.body(14)).foregroundStyle(Theme.muted)
+                    Text(book.title).font(Theme.body(15, 600)).lineLimit(2)
+                    if !book.author.isEmpty { Text(book.author).font(Theme.body(14)).foregroundStyle(Theme.muted).lineLimit(1) }
                 }
                 .multilineTextAlignment(.leading)
-                .padding(.trailing, book.isReading ? 34 : 0)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(book.title), \(book.author), \(book.countText)\(book.isReading ? ", lese ich gerade" : "")")
+        .accessibilityLabel("\(book.title), \(book.author), \(book.countText)")
         .accessibilityAddTraits(.isButton)
         .contextMenu {
             Button("Buch bearbeiten …") { app.editor = BookEditorTarget(book: book) }
         }
-    }
-}
-
-private struct AddTile: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        Button { app.editor = BookEditorTarget() } label: {
-            Color.clear
-                .aspectRatio(2 / 3, contentMode: .fit)
-                .overlay {
-                    VStack(spacing: 10) {
-                        Image(systemName: "plus").font(.system(size: 22, weight: .medium))
-                        Text("Buch eintragen").font(Theme.body(15, 600))
-                    }
-                    .foregroundStyle(Theme.muted)
-                }
-                .overlay(BookSpineShape().stroke(Theme.dash, style: StrokeStyle(lineWidth: 2, dash: [7, 5])))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -127,7 +186,7 @@ struct BookEditor: View {
         HStack(alignment: .top, spacing: 40) {
             Button { if let data = AppModel.chooseImage() { cover = data } } label: {
                 ZStack {
-                    BookSpineShape().fill(isTargeted ? Theme.selected : Theme.desk)
+                    RoundedRectangle(cornerRadius: 8).fill(isTargeted ? Theme.selected : Theme.desk)
                     if let cover, let image = NSImage(data: cover) {
                         Image(nsImage: image).resizable().scaledToFill()
                     } else if let book, book.cover != nil {
@@ -142,10 +201,10 @@ struct BookEditor: View {
                     }
                 }
                 .frame(width: 220, height: 330)
-                .clipShape(BookSpineShape())
+                .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay {
                     if cover == nil, book?.cover == nil {
-                        BookSpineShape().stroke(Theme.dash, style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
+                        RoundedRectangle(cornerRadius: 8).stroke(Theme.dash, style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
                     }
                 }
                 .contentShape(Rectangle())
@@ -157,9 +216,9 @@ struct BookEditor: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(book == nil ? "Buch eintragen" : "Buch bearbeiten").font(Theme.display(30)).padding(.bottom, 20)
                 Text("Titel").font(Theme.body(15, 600)).padding(.bottom, 6)
-                InputField(placeholder: "Titel", text: $title, height: 46).padding(.bottom, 16)
+                InputField(placeholder: "Titel", text: $title, height: 46, radius: 12).padding(.bottom, 16)
                 Text("Autor").font(Theme.body(15, 600)).padding(.bottom, 6)
-                InputField(placeholder: "Autor", text: $author, height: 46)
+                InputField(placeholder: "Autor", text: $author, height: 46, radius: 12)
                 Spacer()
                 HStack(spacing: 10) {
                     if book != nil { Button("Löschen") { isDeleting = true }.buttonStyle(TextButton(height: 46)) }
@@ -213,7 +272,7 @@ struct BookEditor: View {
             id = new.id
             store.put(new)
             app.query = ""
-            app.section = .all
+            app.section = .books
             app.openBook = id
         }
         if let cover { store.setCover(cover, for: id) }

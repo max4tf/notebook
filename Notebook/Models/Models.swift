@@ -75,15 +75,21 @@ enum DateText {
     static func iso(_ date: Date) -> String { formatter("yyyy-MM-dd").string(from: date) }
     static func time(_ date: Date) -> String { formatter("HH:mm").string(from: date) }
 
+    static func number(_ date: Date) -> String { formatter("d").string(from: date) }
+    static func short(_ date: Date) -> String { formatter("EEEEEE").string(from: date) }
+    static func month(_ date: Date) -> String { formatter("MMMM").string(from: date) }
+    static func monthYear(_ date: Date) -> String { formatter("MMMM yyyy").string(from: date) }
+
+    static func heading(_ day: Date) -> String {
+        let weekday = formatter("EEEE").string(from: day)
+        let title = title(day)
+        return title == weekday ? weekday : "\(title), \(weekday)"
+    }
+
     static func title(_ day: Date) -> String {
         if Calendar.current.isDateInToday(day) { return "Heute" }
         if Calendar.current.isDateInYesterday(day) { return "Gestern" }
         return formatter("EEEE").string(from: day)
-    }
-
-    static func relative(_ day: Date) -> String {
-        if Calendar.current.isDateInToday(day) || Calendar.current.isDateInYesterday(day) { return title(day) }
-        return formatter("EE, d. MMMM yyyy").string(from: day)
     }
 
     static func parse(_ text: String) -> Date? { formatter("dd.MM.yyyy").date(from: text) }

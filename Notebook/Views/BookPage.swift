@@ -18,52 +18,63 @@ struct BookPage: View {
     }
 
     var body: some View {
-        Spread {
+        HStack(alignment: .top, spacing: 32) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     Button { app.openBook = nil } label: { Label("Zurück", systemImage: "chevron.left") }
-                        .buttonStyle(TextButton())
+                        .buttonStyle(TextButton(height: 44))
                         .keyboardShortcut("[", modifiers: .command)
                         .padding(.leading, -8)
-                        .padding(.bottom, 18)
-                    CoverView(book: book, titleSize: 25)
-                        .frame(width: 212)
+                        .padding(.bottom, 12)
+                    CoverView(book: book, titleSize: 27)
+                        .frame(width: 232)
                         .coverDrop { store.setCover($0, for: book.id) }
-                    Button("Cover ändern") {
-                        if let data = AppModel.chooseImage() { store.setCover(data, for: book.id) }
-                    }
-                    .buttonStyle(TextButton())
-                    .padding(.leading, -8)
-                    .padding(.vertical, 12)
-                    Text(book.title).font(Theme.display(30)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    Text(book.title).font(Theme.display(28)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.top, 24)
                     if !book.author.isEmpty {
-                        Text(book.author).font(Theme.body(16)).foregroundStyle(Theme.muted).padding(.top, 5)
+                        Text(book.author).font(Theme.body(16)).foregroundStyle(Theme.muted).padding(.top, 4)
                     }
-                    status.padding(.top, 20)
-                    Button("Buch bearbeiten") { app.editor = BookEditorTarget(book: book) }
-                        .buttonStyle(TextButton())
-                        .padding(.leading, -8)
-                        .padding(.top, 10)
+                    status.padding(.top, 18)
+                    HStack(spacing: 4) {
+                        Button("Bearbeiten") { app.editor = BookEditorTarget(book: book) }
+                        Button("Cover ändern") {
+                            if let data = AppModel.chooseImage() { store.setCover(data, for: book.id) }
+                        }
+                    }
+                    .buttonStyle(TextButton(size: 14))
+                    .padding(.leading, -8)
+                    .padding(.top, 10)
                 }
-                .padding(EdgeInsets(top: 20, leading: 32, bottom: 24, trailing: 36))
+                .padding(EdgeInsets(top: 22, leading: 12, bottom: 28, trailing: 12))
             }
             .scrollIndicators(.never)
-        } right: {
+            .frame(width: 256)
+
             VStack(alignment: .leading, spacing: 0) {
-                Text(book.countText).font(Theme.display(26)).padding(.bottom, 18)
+                Text(book.countText).font(Theme.display(28))
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 26) {
                         if book.notes.isEmpty {
-                            Text("Schreib unten deine erste Notiz zu diesem Buch.").font(Theme.body(17))
+                            Text("Schreib unten deine erste Notiz zu diesem Buch.").font(Theme.body(18))
                         }
                         ForEach(book.sortedNotes) { note in row(note) }
                     }
-                    .padding(.bottom, 24)
+                    .padding(.vertical, 24)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                composer
+                composer.padding(.horizontal, -14)
             }
-            .padding(EdgeInsets(top: 34, leading: 44, bottom: 24, trailing: 28))
+            .padding(EdgeInsets(top: 30, leading: 38, bottom: 24, trailing: 38))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(.white, in: RoundedRectangle(cornerRadius: 30))
+            .padding(.vertical, 20)
+        }
+        .padding(.leading, 28)
+        .padding(.trailing, 20)
+        .onAppear {
+            if app.wantsWriting {
+                app.wantsWriting = false
+                isWriting = true
+            }
         }
         .confirmationDialog("Diese Notiz löschen?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { note in
             Button("Löschen", role: .destructive) {
@@ -81,7 +92,7 @@ struct BookPage: View {
                     Text(reading ? "Lese ich gerade" : "Gelesen")
                         .font(Theme.body(14, 600))
                         .frame(maxWidth: .infinity, minHeight: 40)
-                        .background(book.isReading == reading ? Color.white : .clear, in: RoundedRectangle(cornerRadius: 6))
+                        .background(book.isReading == reading ? Color.white : .clear, in: Capsule())
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -89,7 +100,7 @@ struct BookPage: View {
             }
         }
         .padding(3)
-        .background(Theme.segment, in: RoundedRectangle(cornerRadius: 8))
+        .background(Theme.segment, in: Capsule())
     }
 
     private func row(_ note: BookNote) -> some View {
@@ -105,8 +116,7 @@ struct BookPage: View {
 
     private var composer: some View {
         Composer(placeholder: "Was willst du dir merken?", text: draft, isEditing: editing != nil, focus: $isWriting, onSave: save, onCancel: clear) {
-            Text("Seite").font(Theme.body(15, 500))
-            InputField(placeholder: "", text: draftPage).frame(width: 76).accessibilityLabel("Seite")
+            InputField(placeholder: "Seite", text: draftPage, height: 46, radius: 23).frame(width: 88)
         }
     }
 

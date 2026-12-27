@@ -72,6 +72,11 @@ struct NotebookApp: App {
             CommandGroup(after: .appInfo) {
                 Button("Nach Updates suchen …") { Task { await updater.check(userInitiated: true) } }
             }
+            CommandGroup(replacing: .textEditing) {
+                Button("Suchen") { app.search() }
+                    .keyboardShortcut("f")
+                    .disabled(store.folder == nil || lock.isLocked)
+            }
             CommandGroup(before: .appTermination) {
                 Button("Notebook sperren") { lock.lock() }
                     .keyboardShortcut("l")

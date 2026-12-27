@@ -3,7 +3,7 @@ import Observation
 import UniformTypeIdentifiers
 
 enum Section: Hashable {
-    case all, reading, done, notes, storage
+    case books, notes, settings
 }
 
 struct BookEditorTarget: Identifiable {
@@ -14,12 +14,14 @@ struct BookEditorTarget: Identifiable {
 @Observable
 @MainActor
 final class AppModel {
-    var section: Section = .all {
+    var section: Section = .books {
         didSet { openBook = nil }
     }
     var openBook: UUID?
     var openDay: Date?
     var writeRequest = 0
+    var wantsWriting = false
+    var wantsSearch = false
     var query = ""
     var editor: BookEditorTarget?
     static let dailyKey = UUID()
@@ -33,6 +35,11 @@ final class AppModel {
     init() {
         let first = NSFullUserName().split(separator: " ").first.map(String.init) ?? ""
         ownerName = UserDefaults.standard.string(forKey: "name") ?? first
+    }
+
+    func search() {
+        section = .books
+        wantsSearch = true
     }
 
     func writeToday() {

@@ -19,10 +19,7 @@ struct CoverView: View {
                     DrawnCover(title: book.title, seed: book.id.uuidString, titleSize: titleSize)
                 }
             }
-            .overlay(alignment: .leading) {
-                Rectangle().fill(.black.opacity(0.16)).frame(width: 2).padding(.leading, 5)
-            }
-            .clipShape(BookSpineShape())
+            .clipShape(RoundedRectangle(cornerRadius: 8))
             .shadow(color: Theme.ink.opacity(0.25), radius: 1, y: 1)
             .shadow(color: Theme.ink.opacity(0.3), radius: 9, y: 9)
             .task(id: store.coverURL(book)) { await load() }

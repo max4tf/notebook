@@ -10,7 +10,7 @@ struct StoragePage: View {
         @Bindable var app = app
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Einstellungen").font(Theme.display(40)).padding(.bottom, 28)
+                Text("Einstellungen").font(Theme.display(32)).padding(.bottom, 28)
                 section {
                     Text(store.folder?.isInCloud == true ? "Dein Ordner in iCloud Drive" : "Dein Ordner auf diesem Mac").font(Theme.display(22))
                     Text("Jedes Buch und jeder Tag ist eine eigene Textdatei. \(store.folder?.isInCloud == true ? "Du kannst sie auch auf dem iPhone in der App „Dateien“ öffnen. " : "")Änderungen erscheinen hier von selbst.")
@@ -48,7 +48,7 @@ struct StoragePage: View {
                 }
             }
             .frame(maxWidth: 640, alignment: .leading)
-            .padding(EdgeInsets(top: 40, leading: 48, bottom: 40, trailing: 48))
+            .padding(EdgeInsets(top: 30, leading: 40, bottom: 40, trailing: 48))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -64,7 +64,7 @@ struct StoragePage: View {
         VStack(alignment: .leading, spacing: 14) { content() }
             .padding(EdgeInsets(top: 24, leading: 28, bottom: 26, trailing: 28))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white, in: RoundedRectangle(cornerRadius: 6))
+            .background(.white, in: RoundedRectangle(cornerRadius: 24))
             .padding(.bottom, 20)
     }
 }

@@ -18,7 +18,7 @@ struct RootView: View {
                 StartView()
             } else {
                 HStack(spacing: 0) {
-                    Sidebar()
+                    Rail()
                     page.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -48,7 +48,7 @@ struct RootView: View {
     @ViewBuilder private var page: some View {
         switch app.section {
         case .notes: NotesPage()
-        case .storage: StoragePage()
+        case .settings: StoragePage()
         default:
             if let book = store.book(app.openBook) {
                 BookPage(book: book).id(book.id)
@@ -59,89 +59,62 @@ struct RootView: View {
     }
 }
 
-struct Sidebar: View {
+struct Rail: View {
     @Environment(AppModel.self) private var app
     @Environment(NotebookStore.self) private var store
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Notebook").font(Theme.display(30))
-                if !app.ownerName.isEmpty {
-                    Text("von \(app.ownerName)").font(Theme.display(19, 400)).lineLimit(1)
-                }
+        VStack(spacing: 8) {
+            item("Bücher", "books.vertical", isOn: app.section == .books) {
+                app.query = ""
+                app.section = .books
             }
-            .foregroundStyle(Theme.cover)
-            .padding(EdgeInsets(top: 14, leading: 16, bottom: 18, trailing: 12))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white, in: RoundedRectangle(cornerRadius: 3))
-            .padding(.top, 76)
-            .padding(.bottom, 32)
-
-            row("Alle Bücher", .all, store.books.count)
-            row("Lese ich gerade", .reading, store.books.filter(\.isReading).count)
-            row("Gelesen", .done, store.books.filter { !$0.isReading }.count)
-            row("Notizen", .notes, store.pads.reduce(0) { $0 + $1.entries.count }).padding(.top, 20)
-
+            item("Notizen", "calendar", isOn: app.section == .notes) {
+                app.openDay = nil
+                app.section = .notes
+            }
+            item("Suchen", "magnifyingglass", isOn: false) { app.search() }
             Spacer(minLength: 20)
-            storageButton
-            UpdateButton()
+            item(status, symbol, isOn: app.section == .settings) { app.section = .settings }
+            Text(status)
+                .font(Theme.body(12))
+                .foregroundStyle(Theme.coverText)
+                .multilineTextAlignment(.center)
+                .padding(.top, -8)
+                .accessibilityHidden(true)
+            UpdateButton().padding(.top, 6)
         }
-        .padding(EdgeInsets(top: 0, leading: 20, bottom: 14, trailing: 34))
-        .frame(width: 256)
+        .padding(EdgeInsets(top: 64, leading: 0, bottom: 16, trailing: 0))
+        .frame(width: 88)
         .frame(maxHeight: .infinity)
         .background(Theme.cover)
-        .overlay(alignment: .trailing) {
-            Rectangle().fill(Theme.band).frame(width: 9).padding(.trailing, 12).accessibilityHidden(true)
-        }
     }
 
-    private func row(_ title: String, _ section: Section, _ count: Int) -> some View {
-        Button {
-            app.query = ""
-            app.section = section
-        } label: {
-            HStack {
-                Text(title).foregroundStyle(.white)
-                Spacer()
-                Text("\(count)").foregroundStyle(Theme.coverText)
-            }
-            .font(Theme.body(15, 500))
-            .padding(.horizontal, 14)
-            .frame(height: 44)
-            .background(app.section == section ? Theme.coverHigh : .clear, in: RoundedRectangle(cornerRadius: 6))
-            .contentShape(Rectangle())
+    private func item(_ title: String, _ symbol: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(isOn ? Theme.cover : Theme.coverText)
+                .frame(width: 52, height: 52)
+                .background(isOn ? Theme.band : .clear, in: RoundedRectangle(cornerRadius: 16))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(app.section == section ? .isSelected : [])
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
-    private var storageButton: some View {
-        Button { app.section = .storage } label: {
-            HStack(spacing: 12) {
-                Image(systemName: symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.band).frame(width: 24)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(store.folder?.isInCloud == true ? "iCloud Drive" : "Auf diesem Mac").font(Theme.body(15, 600)).foregroundStyle(.white)
-                    Text(status).font(Theme.body(13)).foregroundStyle(Theme.coverText)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(12)
-            .background(app.section == .storage ? Theme.coverHigh : .clear, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.coverLine))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
+    private var isInCloud: Bool { store.folder?.isInCloud == true }
 
     private var symbol: String {
-        guard store.folder?.isInCloud == true else { return "internaldrive" }
+        guard isInCloud else { return "internaldrive" }
         return store.isUploaded ? "checkmark.icloud" : "arrow.clockwise.icloud"
     }
 
     private var status: String {
-        guard store.folder?.isInCloud == true else { return "Gesichert" }
-        return store.isUploaded ? "Gesichert" : "Wird hochgeladen"
+        guard isInCloud else { return "Auf diesem Mac" }
+        return store.isUploaded ? "In iCloud gesichert" : "Wird hochgeladen"
     }
 }
 
@@ -158,12 +131,12 @@ struct UpdateButton: View {
             }
         } label: {
             Text(title)
-                .font(Theme.body(13, isReady ? 600 : 400))
+                .font(Theme.body(12, isReady ? 600 : 400))
+                .multilineTextAlignment(.center)
                 .foregroundStyle(isReady ? Theme.band : Theme.coverText)
                 .underline(isHovered && !isBusy)
-                .lineLimit(1)
-                .padding(.horizontal, 12)
-                .frame(height: 28)
+                .frame(width: 76)
+                .frame(minHeight: 34)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -266,7 +239,7 @@ struct UpdateBanner: View {
             }
             .padding(.horizontal, 18)
             .frame(height: 44)
-            .background(Theme.cover, in: RoundedRectangle(cornerRadius: 6))
+            .background(Theme.cover, in: Capsule())
             .shadow(color: Theme.ink.opacity(0.3), radius: 12, y: 6)
             .padding(20)
         }
