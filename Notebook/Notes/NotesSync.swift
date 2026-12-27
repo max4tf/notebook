@@ -78,7 +78,7 @@ final class NotesSync {
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var again = false
 
-    static var defaultStateURL: URL {
+    nonisolated static var defaultStateURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("de.elou.notebook/apple-notizen.json")
     }
