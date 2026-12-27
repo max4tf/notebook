@@ -288,7 +288,7 @@ final class NotebookStore {
             guard let onDisk = folder.read(state.url) else { throw CocoaError(.fileReadUnknown) }
             if onDisk != state.raw, onDisk != text {
                 let copy = folder.freeURL(for: title, in: directory, suffix: " (Konflikt)")
-                try folder.write(onDisk, to: copy)
+                try folder.write(FileFormat.conflictCopy(onDisk), to: copy)
                 needsReload = true
             }
         }

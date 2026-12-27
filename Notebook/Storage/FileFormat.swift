@@ -96,6 +96,14 @@ enum FileFormat {
         return (note, hasID)
     }
 
+    static func conflictCopy(_ raw: String) -> String {
+        var (head, body) = split(raw)
+        head.removeAll { $0.0 == "id" }
+        if let index = body.firstIndex(where: { $0.hasPrefix("# ") }) { body[index] += " (Konflikt)" }
+        let text = body.joined(separator: "\n")
+        return head.isEmpty ? text : frontmatter(head.map(\.2)) + text
+    }
+
     static func fileName(_ title: String) -> String {
         let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters).union(.newlines)
         var name = title.components(separatedBy: forbidden).joined(separator: " ")

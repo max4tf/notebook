@@ -129,7 +129,7 @@ enum SelfTest {
         store.flush()
         await store.reload(force: false)
         let all = store.books.flatMap(\.notes).map(\.text)
-        check(store.book(book.id)?.author == "Ich" && all.contains("Andere Änderung"), "Gleichzeitige Änderung geht nicht verloren")
+        check(store.book(book.id)?.author == "Ich" && all.contains("Andere Änderung") && store.books.contains { $0.title == "Neu (Konflikt)" }, "Gleichzeitige Änderung geht nicht verloren")
 
         let image = NSImage(size: NSSize(width: 40, height: 60), flipped: false) { NSColor.red.setFill(); $0.fill(); return true }
         store.setCover(image.tiffRepresentation ?? Data(), for: book.id)

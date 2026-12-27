@@ -37,7 +37,7 @@ struct Folder: Sendable {
             at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
         return (files ?? [])
             .filter { ["md", "txt"].contains($0.pathExtension.lowercased()) }
-            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            .sorted { $0.deletingPathExtension().lastPathComponent.localizedStandardCompare($1.deletingPathExtension().lastPathComponent) == .orderedAscending }
     }
 
     func signature() -> String {
@@ -157,6 +157,7 @@ struct Folder: Sendable {
                     let copy = freeURL(for: title, in: directory, suffix: " (Konflikt)")
                     do {
                         _ = try version.replaceItem(at: copy, options: [])
+                        if let raw = read(copy) { try write(FileFormat.conflictCopy(raw), to: copy) }
                         version.isResolved = true
                     } catch {
                         allSaved = false
