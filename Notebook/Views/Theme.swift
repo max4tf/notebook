@@ -99,17 +99,21 @@ struct InputField: View {
     }
 }
 
-struct DotPaper: View {
-    var body: some View {
-        Canvas { context, size in
-            var path = Path()
-            for x in stride(from: CGFloat(44), to: size.width, by: 22) {
-                for y in stride(from: CGFloat(12), to: size.height, by: 22) {
+struct DotGrid: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            for x in stride(from: CGFloat(44), to: rect.width, by: 22) {
+                for y in stride(from: CGFloat(12), to: rect.height, by: 22) {
                     path.addEllipse(in: CGRect(x: x - 1, y: y - 1, width: 2, height: 2))
                 }
             }
-            context.fill(path, with: .color(Theme.dot))
         }
+    }
+}
+
+struct DotPaper: View {
+    var body: some View {
+        DotGrid().fill(Theme.dot)
         .background(.white)
         .overlay(alignment: .leading) {
             LinearGradient(colors: [Color(hex: 0xDDE2EA), .white.opacity(0)], startPoint: .leading, endPoint: .trailing).frame(width: 34)

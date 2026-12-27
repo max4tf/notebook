@@ -57,17 +57,16 @@ jobs:
         run: build/Build/Products/Release/Notebook.app/Contents/MacOS/Notebook --selftest
 
       - name: Ansichten prüfen
+        if: github.event_name == 'workflow_dispatch'
         run: |
           mkdir -p shots
-          build/Build/Products/Release/Notebook.app/Contents/MacOS/Notebook --screenshots "$PWD/shots"
-          ls -la shots
-
-      - name: Ansichten speichern
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Ansichten
-          path: shots
+          build/Build/Products/Release/Notebook.app/Contents/MacOS/Notebook --screenshots "$PWD/shots" || CODE=$?
+          for file in shots/*.png; do
+            sips -s format jpeg -s formatOptions 70 --resampleWidth 1000 "$file" --out "${file%.png}.jpg" >/dev/null
+            echo "BILD $(basename "${file%.png}")"
+            base64 -b 4000 -i "${file%.png}.jpg" | sed 's/^/DATEN /'
+          done
+          exit "${CODE:-0}"
 
       - name: DMG erstellen
         run: |

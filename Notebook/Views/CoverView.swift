@@ -74,11 +74,8 @@ struct DrawnCover: View {
         let look = look
         ZStack(alignment: .topLeading) {
             Color(hex: look.base)
-            Canvas { context, size in
-                let scale = CGAffineTransform(scaleX: size.width / 200, y: size.height / 300)
-                for (color, data) in look.shapes {
-                    context.fill(Self.path(data).applying(scale), with: .color(Color(hex: color)))
-                }
+            ForEach(look.shapes.indices, id: \.self) { index in
+                CoverShape(data: look.shapes[index].1).fill(Color(hex: look.shapes[index].0))
             }
             Text(title)
                 .font(Theme.display(titleSize))
@@ -89,8 +86,16 @@ struct DrawnCover: View {
                 .padding(EdgeInsets(top: 14, leading: 15, bottom: 0, trailing: 10))
         }
     }
+}
 
-    private static func path(_ data: String) -> Path {
+private struct CoverShape: Shape {
+    let data: String
+
+    func path(in rect: CGRect) -> Path {
+        parse().applying(CGAffineTransform(scaleX: rect.width / 200, y: rect.height / 300))
+    }
+
+    private func parse() -> Path {
         let parts = data.split(separator: " ")
         var path = Path()
         var index = 0
