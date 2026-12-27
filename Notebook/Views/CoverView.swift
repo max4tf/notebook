@@ -74,13 +74,16 @@ struct DrawnCover: View {
             ForEach(look.shapes.indices, id: \.self) { index in
                 CoverShape(data: look.shapes[index].1).fill(Color(hex: look.shapes[index].0))
             }
-            Text(title)
-                .font(Theme.display(titleSize))
-                .lineSpacing(-2)
-                .minimumScaleFactor(0.6)
-                .lineLimit(4)
-                .foregroundStyle(Color(hex: look.ink))
-                .padding(EdgeInsets(top: 14, leading: 15, bottom: 0, trailing: 10))
+            GeometryReader { geometry in
+                Text(title)
+                    .font(Theme.display(titleSize))
+                    .lineSpacing(-2)
+                    .minimumScaleFactor(0.4)
+                    .lineLimit(4)
+                    .foregroundStyle(Color(hex: look.ink))
+                    .frame(maxWidth: .infinity, maxHeight: geometry.size.height * 0.25, alignment: .topLeading)
+                    .padding(EdgeInsets(top: 14, leading: 15, bottom: 0, trailing: 10))
+            }
         }
     }
 }
