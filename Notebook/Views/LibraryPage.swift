@@ -41,11 +41,13 @@ struct LibraryPage: View {
                 if store.books.isEmpty, app.query.isEmpty { empty }
                 if !reading.isEmpty {
                     heading("Lese ich gerade")
-                    if reading.count == 1, let book = reading.first {
-                        ReadingCard(book: book, isLarge: true)
-                    } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 400), spacing: 20, alignment: .top)], spacing: 20) {
-                            ForEach(reading) { ReadingCard(book: $0) }
+                    Group {
+                        if reading.count == 1, let book = reading.first {
+                            ReadingCard(book: book, isLarge: true)
+                        } else {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 400), spacing: 20, alignment: .top)], spacing: 20) {
+                                ForEach(reading) { ReadingCard(book: $0) }
+                            }
                         }
                     }
                     .padding(.bottom, 38)
