@@ -18,9 +18,12 @@ final class AppModel {
         didSet { openBook = nil }
     }
     var openBook: UUID?
-    var openNote: UUID?
+    var openDay: Date?
+    var writeRequest = 0
     var query = ""
     var editor: BookEditorTarget?
+    static let dailyKey = UUID()
+    var editing: [UUID: UUID] = [:]
     var drafts: [UUID: String] = [:]
     var draftPages: [UUID: String] = [:]
     var ownerName: String {
@@ -32,16 +35,11 @@ final class AppModel {
         ownerName = UserDefaults.standard.string(forKey: "name") ?? first
     }
 
-    func newNote(in store: NotebookStore) {
+    func writeToday() {
         query = ""
+        openDay = nil
         section = .notes
-        if let empty = store.notes.first(where: { $0.title.isEmpty && $0.text.isEmpty }) {
-            openNote = empty.id
-            return
-        }
-        let note = Note()
-        store.put(note)
-        openNote = note.id
+        writeRequest += 1
     }
 
     static func chooseImage() -> Data? {

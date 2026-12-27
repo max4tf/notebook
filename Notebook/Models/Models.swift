@@ -37,17 +37,27 @@ struct Book: Identifiable, Equatable, Sendable {
     }
 }
 
-struct Note: Identifiable, Equatable, Sendable {
+struct DayEntry: Identifiable, Equatable, Sendable {
     var id = UUID()
-    var title: String = ""
-    var text: String = ""
-    var modified: Date = .now
+    var time: String = ""
+    var text: String
+
+    func sameContent(as other: DayEntry) -> Bool { time == other.time && text == other.text }
+}
+
+struct DayPad: Identifiable, Equatable, Sendable {
+    var id = UUID()
+    var day: Date
+    var entries: [DayEntry] = []
     var extra: [String] = []
 
-    var displayTitle: String { title.isEmpty ? "Ohne Titel" : title }
-
     func matches(_ query: String) -> Bool {
-        query.isEmpty || title.localizedStandardContains(query) || text.localizedStandardContains(query)
+        query.isEmpty || DateText.weekday(day).localizedStandardContains(query) || entries.contains { $0.text.localizedStandardContains(query) }
+    }
+
+    mutating func merge(_ other: [DayEntry]) {
+        for entry in other where !entries.contains(where: { $0.sameContent(as: entry) }) { entries.append(entry) }
+        entries = entries.enumerated().sorted { ($0.element.time, $0.offset) < ($1.element.time, $1.offset) }.map(\.element)
     }
 }
 
@@ -61,5 +71,20 @@ enum DateText {
 
     static func file(_ date: Date) -> String { formatter("dd.MM.yyyy").string(from: date) }
     static func long(_ date: Date) -> String { formatter("d. MMMM yyyy").string(from: date) }
+    static func weekday(_ date: Date) -> String { formatter("EEEE, d. MMMM yyyy").string(from: date) }
+    static func iso(_ date: Date) -> String { formatter("yyyy-MM-dd").string(from: date) }
+    static func time(_ date: Date) -> String { formatter("HH:mm").string(from: date) }
+
+    static func title(_ day: Date) -> String {
+        if Calendar.current.isDateInToday(day) { return "Heute" }
+        if Calendar.current.isDateInYesterday(day) { return "Gestern" }
+        return formatter("EEEE").string(from: day)
+    }
+
+    static func relative(_ day: Date) -> String {
+        if Calendar.current.isDateInToday(day) || Calendar.current.isDateInYesterday(day) { return title(day) }
+        return formatter("EE, d. MMMM yyyy").string(from: day)
+    }
+
     static func parse(_ text: String) -> Date? { formatter("dd.MM.yyyy").date(from: text) }
 }

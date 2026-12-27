@@ -31,6 +31,7 @@ struct NotebookApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var app: AppModel
     @State private var store: NotebookStore
+    @State private var lock = AppLock()
     private let updater = UpdateChecker.shared
 
     init() {
@@ -46,18 +47,23 @@ struct NotebookApp: App {
                 .environment(app)
                 .environment(store)
                 .environment(updater)
+                .environment(lock)
                 .frame(minWidth: 1060, minHeight: 640)
                 .task {
                     guard !store.isLoaded else { return }
+                    lock.observeSystem()
+                    lock.becameActive()
                     await store.openSavedFolder()
                     updater.startAutomaticChecks()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     Task { await store.reload(force: false) }
                     updater.checkIfDue()
+                    lock.becameActive()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
                     store.flush()
+                    lock.resignedActive()
                 }
         }
         .windowStyle(.hiddenTitleBar)
@@ -66,13 +72,18 @@ struct NotebookApp: App {
             CommandGroup(after: .appInfo) {
                 Button("Nach Updates suchen …") { Task { await updater.check(userInitiated: true) } }
             }
+            CommandGroup(before: .appTermination) {
+                Button("Notebook sperren") { lock.lock() }
+                    .keyboardShortcut("l")
+                    .disabled(!lock.isEnabled || lock.isLocked)
+            }
             CommandGroup(replacing: .newItem) {
                 Button("Buch eintragen …") { app.editor = BookEditorTarget() }
                     .keyboardShortcut("n")
-                    .disabled(store.folder == nil)
-                Button("Neue Notiz") { app.newNote(in: store) }
+                    .disabled(store.folder == nil || lock.isLocked)
+                Button("Neue Notiz") { app.writeToday() }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
-                    .disabled(store.folder == nil)
+                    .disabled(store.folder == nil || lock.isLocked)
             }
         }
     }

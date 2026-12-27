@@ -68,32 +68,67 @@ enum FileFormat {
         return (book, hasID)
     }
 
-    static func encode(_ note: Note) -> String {
-        frontmatter(["id: \(note.id.uuidString)"] + note.extra) + "# \(oneLine(note.title))\n\n\(note.text)\n"
+    static func encode(_ pad: DayPad) -> String {
+        var text = frontmatter(["id: \(pad.id.uuidString)", "tag: \(DateText.file(pad.day))"] + pad.extra) + "# \(DateText.weekday(pad.day))\n"
+        for entry in pad.entries {
+            text += "\n## \(entry.time.isEmpty ? "Notiz" : entry.time)\n\(escape(entry.text))\n"
+        }
+        return text
     }
 
-    static func decodeNote(_ raw: String, fallbackTitle: String, modified: Date) -> (note: Note, hasID: Bool) {
+    static func decodeDay(_ raw: String) -> (pad: DayPad, hasID: Bool)? {
         let (head, body) = split(raw)
-        var note = Note(title: fallbackTitle, modified: modified)
+        guard let day = head.first(where: { $0.0 == "tag" }).flatMap({ DateText.parse($0.1) }) else { return nil }
+        var pad = DayPad(day: Calendar.current.startOfDay(for: day))
         var hasID = false
-        for (key, value, line) in head {
+        for (key, value, line) in head where key != "tag" {
             if key == "id", let id = UUID(uuidString: value) {
-                note.id = id
+                pad.id = id
                 hasID = true
             } else {
-                note.extra.append(line)
+                pad.extra.append(line)
             }
         }
-        var lines = body
-        while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
-        if let first = lines.first, first == "#" || first.hasPrefix("# ") {
-            note.title = first.dropFirst().trimmingCharacters(in: .whitespaces)
-            lines.removeFirst()
-            if lines.first?.isEmpty == true { lines.removeFirst() }
+        var titleFound = false
+        var time = ""
+        var lines: [String] = []
+
+        func close() {
+            let text = unescape(lines)
+            if !text.isEmpty { pad.entries.append(DayEntry(time: time, text: text)) }
+            lines = []
+            time = ""
         }
-        if lines.last?.isEmpty == true { lines.removeLast() }
-        note.text = lines.joined(separator: "\n")
-        return (note, hasID)
+
+        for line in body {
+            if !titleFound, line.hasPrefix("# ") {
+                titleFound = true
+            } else if line.hasPrefix("## ") {
+                close()
+                let heading = line.dropFirst(3).trimmingCharacters(in: .whitespaces)
+                if heading.wholeMatch(of: #/\d{2}:\d{2}/#) != nil {
+                    time = heading
+                } else if heading != "Notiz" {
+                    lines.append(heading)
+                }
+            } else {
+                lines.append(line)
+            }
+        }
+        close()
+        return (pad, hasID)
+    }
+
+    static func decodeLooseNote(_ raw: String, fileName: String) -> String {
+        var lines = split(raw).body
+        while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
+        var title = fileName
+        if let first = lines.first, first == "#" || first.hasPrefix("# ") {
+            title = first.dropFirst().trimmingCharacters(in: .whitespaces)
+            lines.removeFirst()
+        }
+        let text = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return [title, text].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     static func conflictCopy(_ raw: String) -> String {

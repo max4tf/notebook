@@ -14,6 +14,8 @@ enum SelfTest {
         Task {
             format()
             await storage()
+            await daily()
+            await locking()
             print(failures == 0 ? "Alle Tests bestanden" : "\(failures) Tests fehlgeschlagen")
             exit(failures == 0 ? 0 : 1)
         }
@@ -40,9 +42,9 @@ enum SelfTest {
         check(hand.title == "Von Hand" && hand.notes.map(\.text) == ["Vorwort", "A", "Kapitel 3\nB"] && hand.notes[1].page == "7", "Von Hand geschriebene Datei")
         let extra = FileFormat.decodeBook("---\nid: \(UUID())\nverlag: Reclam\n---\n# T\n", fallbackTitle: "").book
         check(FileFormat.encode(extra).contains("verlag: Reclam"), "Eigene Felder bleiben erhalten")
-        let note = Note(title: "Einkauf", text: "\nMilch\n# Brot\n\n")
-        let back = FileFormat.decodeNote(FileFormat.encode(note), fallbackTitle: "", modified: .now).note
-        check(back.id == note.id && back.title == note.title && back.text == note.text, "Notiz bleibt gleich")
+        let pad = DayPad(day: Calendar.current.startOfDay(for: .now), entries: [DayEntry(time: "08:15", text: "Milch\n\n## Brot"), DayEntry(text: "ohne Zeit")])
+        let back = FileFormat.decodeDay(FileFormat.encode(pad))
+        check(back?.hasID == true && back?.pad.id == pad.id && back?.pad.day == pad.day && back.map { zip($0.pad.entries, pad.entries).allSatisfy { $0.sameContent(as: $1) } && $0.pad.entries.count == 2 } == true, "Tagesblock bleibt gleich")
         check(FileFormat.fileName("../a:b/c") == "a b c" && FileFormat.fileName("  ") == "Ohne Titel", "Dateinamen")
         check(UpdateChecker.isNewer("1.0.12", than: "1.0.9") && !UpdateChecker.isNewer("1.0.9", than: "1.0.9"), "Versionsvergleich")
     }
@@ -89,6 +91,55 @@ enum SelfTest {
         try? FileManager.default.removeItem(at: root)
     }
 
+    private static func daily() async {
+        let root = temporary()
+        let folder = Folder(root: root)
+        try? folder.prepare()
+        let old = folder.notes.appendingPathComponent("Einkauf.md")
+        try? folder.write("---\nid: \(UUID())\n---\n# Einkauf\n\nMilch\nBrot\n", to: old)
+        let past = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 9, minute: 5)) ?? .now
+        try? FileManager.default.setAttributes([.modificationDate: past], ofItemAtPath: old.path)
+        let store = NotebookStore()
+        await store.open(root, remember: false)
+        check(store.pads.count == 1 && store.pads.first?.entries.first?.text == "Einkauf\nMilch\nBrot" && store.pads.first?.entries.first?.time == "09:05", "Alte Notiz wird in den Tag übernommen")
+        check(folder.markdownFiles(in: folder.notes).map(\.lastPathComponent) == ["2026-12-20.md"], "Eine Datei pro Tag")
+
+        store.addEntry("Erste")
+        store.addEntry("Zweite")
+        store.flush()
+        let today = Calendar.current.startOfDay(for: .now)
+        check(store.pad(on: today)?.entries.map(\.text) == ["Erste", "Zweite"] && folder.markdownFiles(in: folder.notes).count == 2, "Notizen von heute landen in einem Block")
+
+        let url = folder.notes.appendingPathComponent(DateText.iso(today) + ".md")
+        let raw = folder.read(url) ?? ""
+        try? folder.write(raw + "\n## 23:59\nVom Handy\n", to: url)
+        store.addEntry("Dritte")
+        store.flush()
+        await store.reload(force: false)
+        check(Set(store.pad(on: today)?.entries.map(\.text) ?? []) == ["Erste", "Zweite", "Dritte", "Vom Handy"], "Gleichzeitig geschrieben: alles bleibt im Tag")
+        check(folder.markdownFiles(in: folder.notes).count == 2, "Kein doppelter Tag")
+
+        for entry in store.pad(on: today)?.entries ?? [] { store.deleteEntry(entry.id, on: today) }
+        store.flush()
+        let again = NotebookStore()
+        await again.open(root, remember: false)
+        check(again.pads.count == 1 && again.pads.first?.entries.count == 1, "Leerer Tag verschwindet, andere bleiben")
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private static func locking() async {
+        var allow = false
+        let lock = AppLock(isEnabled: true, available: { true }, authenticate: { _ in allow })
+        check(lock.isLocked, "Startet gesperrt")
+        await lock.unlock()
+        check(lock.isLocked, "Abgelehnt: bleibt gesperrt")
+        allow = true
+        await lock.unlock()
+        check(!lock.isLocked, "Bestätigt: offen")
+        lock.lock()
+        check(lock.isLocked, "Lässt sich wieder sperren")
+        check(!AppLock(isEnabled: true, available: { false }, authenticate: { _ in false }).isLocked, "Ohne Mac-Passwort niemand ausgesperrt")
+    }
 }
 
 @MainActor
@@ -109,10 +160,11 @@ enum Screenshots {
         let store = NotebookStore()
         let app = AppModel()
         app.ownerName = "Max"
+        let lock = AppLock(isEnabled: true, available: { true }, authenticate: { _ in true })
 
         func shot(_ name: String, size: NSSize = NSSize(width: 1280, height: 880), view: AnyView? = nil) async {
             let content = (view ?? AnyView(RootView()))
-                .environment(app).environment(store).environment(UpdateChecker.shared)
+                .environment(app).environment(store).environment(UpdateChecker.shared).environment(lock)
             let host = NSHostingView(rootView: content)
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
@@ -129,6 +181,8 @@ enum Screenshots {
             window.orderOut(nil)
         }
 
+        await shot("0-gesperrt")
+        await lock.unlock()
         store.markLoaded()
         await shot("1-start")
         await store.open(root, remember: false)
@@ -140,8 +194,10 @@ enum Screenshots {
                 BookNote(page: "23", text: "Grete kümmert sich am Anfang als Einzige um ihn.")
             ]))
         }
-        store.put(Note(title: "Buchideen", text: "Für den Sommer\nReclam-Regal durchsehen"))
-        store.put(Note(title: "Zitate sammeln", text: "Schöne Sätze sofort aufschreiben, mit Seitenzahl.\n\nBeim zweiten Lesen vergleichen, was mir jetzt auffällt."))
+        let now = Date.now
+        for (days, text) in [(5, "Reclam-Regal durchsehen."), (2, "Für den Sommer: zwei kurze Romane mitnehmen."), (1, "Schöne Sätze sofort aufschreiben, mit Seitenzahl.\n\nBeim zweiten Lesen vergleichen, was mir jetzt auffällt."), (1, "Buch zurückgeben."), (0, "Heute 40 Seiten geschafft."), (0, "Idee: am Ende jedes Buchs drei Sätze Fazit schreiben.")] {
+            store.addEntry(text, at: now.addingTimeInterval(Double(-days) * 86400))
+        }
         await shot("3-buecher")
         await shot("4-buecher-klein", size: NSSize(width: 1060, height: 640))
         app.openBook = store.books.first?.id
@@ -149,6 +205,8 @@ enum Screenshots {
         await shot("6-buch-klein", size: NSSize(width: 1060, height: 640))
         app.section = .notes
         await shot("7-notizen")
+        app.openDay = store.pads[1].day
+        await shot("7b-gestern")
         app.section = .storage
         await shot("8-speicherort")
         await shot("9-eintragen", size: NSSize(width: 740, height: 402), view: AnyView(BookEditor(book: nil)))

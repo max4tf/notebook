@@ -4,12 +4,15 @@ struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(NotebookStore.self) private var store
     @Environment(UpdateChecker.self) private var updater
+    @Environment(AppLock.self) private var lock
 
     var body: some View {
         @Bindable var app = app
         @Bindable var store = store
         Group {
-            if !store.isLoaded {
+            if lock.isLocked {
+                LockView()
+            } else if !store.isLoaded {
                 Theme.desk
             } else if store.folder == nil {
                 StartView()
@@ -28,6 +31,7 @@ struct RootView: View {
         .foregroundStyle(Theme.ink)
         .tint(Theme.cover)
         .preferredColorScheme(.light)
+        .onChange(of: lock.isLocked) { if lock.isLocked { app.editor = nil } }
         .sheet(item: $app.editor) { BookEditor(book: $0.book) }
         .alert("Das hat nicht geklappt", isPresented: Binding(get: { store.errorText != nil }, set: { if !$0 { store.errorText = nil } })) {
             Button("OK") {}
@@ -77,7 +81,7 @@ struct Sidebar: View {
             row("Alle Bücher", .all, store.books.count)
             row("Lese ich gerade", .reading, store.books.filter(\.isReading).count)
             row("Gelesen", .done, store.books.filter { !$0.isReading }.count)
-            row("Notizen", .notes, store.notes.count).padding(.top, 20)
+            row("Notizen", .notes, store.pads.reduce(0) { $0 + $1.entries.count }).padding(.top, 20)
 
             Spacer(minLength: 20)
             storageButton
@@ -142,30 +146,12 @@ struct Sidebar: View {
 
 struct StartView: View {
     @Environment(NotebookStore.self) private var store
-    @Environment(AppModel.self) private var app
 
     private var hasCloud: Bool { FileManager.default.fileExists(atPath: Folder.iCloudDrive.path) }
 
     var body: some View {
         HStack(spacing: 80) {
-            ZStack(alignment: .topLeading) {
-                UnevenRoundedRectangle(topLeadingRadius: 5, bottomLeadingRadius: 5, bottomTrailingRadius: 16, topTrailingRadius: 16).fill(Theme.cover)
-                Rectangle().fill(Color(hex: 0x131B40)).frame(width: 2).padding(.leading, 20)
-                Rectangle().fill(Theme.band).frame(width: 15).padding(.leading, 285)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Notebook").font(Theme.display(37))
-                    if !app.ownerName.isEmpty { Text("von \(app.ownerName)").font(Theme.display(24, 400)).lineLimit(1) }
-                }
-                .foregroundStyle(Theme.cover)
-                .padding(EdgeInsets(top: 20, leading: 20, bottom: 24, trailing: 12))
-                .frame(width: 208, alignment: .leading)
-                .background(.white, in: RoundedRectangle(cornerRadius: 3))
-                .padding(.leading, 50)
-                .padding(.top, 84)
-            }
-            .frame(width: 340, height: 484)
-            .shadow(color: Theme.ink.opacity(0.35), radius: 26, y: 22)
-            .accessibilityHidden(true)
+            ClosedNotebook()
 
             VStack(alignment: .leading, spacing: 14) {
                 Text("Wo liegt dein Notizbuch?").font(Theme.display(38)).fixedSize(horizontal: false, vertical: true)
@@ -188,6 +174,31 @@ struct StartView: View {
             }
             .frame(width: 390)
         }
+    }
+}
+
+struct ClosedNotebook: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            UnevenRoundedRectangle(topLeadingRadius: 5, bottomLeadingRadius: 5, bottomTrailingRadius: 16, topTrailingRadius: 16).fill(Theme.cover)
+            Rectangle().fill(Color(hex: 0x131B40)).frame(width: 2).padding(.leading, 20)
+            Rectangle().fill(Theme.band).frame(width: 15).padding(.leading, 285)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Notebook").font(Theme.display(37))
+                if !app.ownerName.isEmpty { Text("von \(app.ownerName)").font(Theme.display(24, 400)).lineLimit(1) }
+            }
+            .foregroundStyle(Theme.cover)
+            .padding(EdgeInsets(top: 20, leading: 20, bottom: 24, trailing: 12))
+            .frame(width: 208, alignment: .leading)
+            .background(.white, in: RoundedRectangle(cornerRadius: 3))
+            .padding(.leading, 50)
+            .padding(.top, 84)
+        }
+        .frame(width: 340, height: 484)
+        .shadow(color: Theme.ink.opacity(0.35), radius: 26, y: 22)
+        .accessibilityHidden(true)
     }
 }
 

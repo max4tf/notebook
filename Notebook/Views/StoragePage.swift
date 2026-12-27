@@ -4,15 +4,16 @@ import SwiftUI
 struct StoragePage: View {
     @Environment(AppModel.self) private var app
     @Environment(NotebookStore.self) private var store
+    @Environment(AppLock.self) private var lock
 
     var body: some View {
         @Bindable var app = app
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Speicherort").font(Theme.display(40)).padding(.bottom, 28)
+                Text("Einstellungen").font(Theme.display(40)).padding(.bottom, 28)
                 section {
                     Text(store.folder?.isInCloud == true ? "Dein Ordner in iCloud Drive" : "Dein Ordner auf diesem Mac").font(Theme.display(22))
-                    Text("Jedes Buch und jede Notiz ist eine eigene Textdatei. \(store.folder?.isInCloud == true ? "Du kannst sie auch auf dem iPhone in der App „Dateien“ öffnen. " : "")Änderungen erscheinen hier von selbst.")
+                    Text("Jedes Buch und jeder Tag ist eine eigene Textdatei. \(store.folder?.isInCloud == true ? "Du kannst sie auch auf dem iPhone in der App „Dateien“ öffnen. " : "")Änderungen erscheinen hier von selbst.")
                         .lineSpacing(3).foregroundStyle(Theme.muted)
                     Text(path).font(Theme.body(15, 600)).textSelection(.enabled)
                     HStack(spacing: 12) {
@@ -22,11 +23,23 @@ struct StoragePage: View {
                         .buttonStyle(OutlineButton())
                         Button("Anderen Ordner wählen") {
                             if let url = AppModel.chooseFolder() {
-                                app.openNote = nil
+                                app.openDay = nil
                                 Task { await store.open(url) }
                             }
                         }
                         .buttonStyle(TextButton(height: 44))
+                    }
+                }
+                section {
+                    Text("Sperre").font(Theme.display(22))
+                    if lock.isAvailable {
+                        Toggle("Notebook mit Touch ID oder Mac-Passwort sperren", isOn: Binding(get: { lock.isEnabled }, set: { value in Task { await lock.setEnabled(value) } }))
+                            .toggleStyle(.switch)
+                        Text("Gesperrt wird beim Start, nach 5 Minuten im Hintergrund und wenn der Mac schläft. Die Textdateien selbst bleiben im Finder lesbar.")
+                            .lineSpacing(3).foregroundStyle(Theme.muted)
+                        if let error = lock.errorText { Text(error).font(Theme.body(15, 600)) }
+                    } else {
+                        Text("Dafür braucht dein Mac ein Anmeldepasswort. Du legst es in den Systemeinstellungen fest.").foregroundStyle(Theme.muted)
                     }
                 }
                 section {

@@ -8,12 +8,12 @@ Notizbuch für gelesene Bücher und normale Notizen. SwiftUI, ab macOS 15.
 
 ## Speicherung
 
-Ein Ordner in iCloud Drive, eine Markdown-Datei pro Buch und Notiz:
+Ein Ordner in iCloud Drive, eine Markdown-Datei pro Buch und pro Tag:
 
 ```
 Notebook/
   Bücher/Die Verwandlung.md
-  Notizen/Buchideen.md
+  Notizen/2026-12-27.md
   Cover/Die Verwandlung 4F21A0.jpg
 ```
 
@@ -32,6 +32,12 @@ Text der Notiz
 ```
 
 Ändern zwei Geräte dieselbe Datei gleichzeitig, bleibt die zweite Fassung als „(Konflikt)“ daneben liegen.
+
+Notizen eines Tages stehen mit Uhrzeit in einer Datei. Lose Textdateien im Ordner „Notizen“ übernimmt die App in den Tag ihrer letzten Änderung und legt das Original in den Papierkorb.
+
+## Sperre
+
+Touch ID oder Mac-Passwort beim Start, nach 5 Minuten im Hintergrund und nach dem Ruhezustand. Die Sperre schützt die App, die Textdateien sind nicht verschlüsselt.
 
 ## Veröffentlichen
 

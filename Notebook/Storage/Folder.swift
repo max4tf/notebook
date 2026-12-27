@@ -9,7 +9,7 @@ struct Folder: Sendable {
 
     struct Snapshot: Sendable {
         var books: [Entry<Book>] = []
-        var notes: [Entry<Note>] = []
+        var pads: [Entry<DayPad>] = []
         var unreadable: [String] = []
     }
 
@@ -86,26 +86,50 @@ struct Folder: Sendable {
             seen.insert(book.id)
             snapshot.books.append(Entry(item: book, url: url, raw: stored))
         }
+        loadPads(into: &snapshot)
+        return snapshot
+    }
+
+    private func loadPads(into snapshot: inout Snapshot) {
+        var pads: [Date: Entry<DayPad>] = [:]
+        var additions: [Date: [(url: URL, entries: [DayEntry])]] = [:]
+        var rewrite: Set<Date> = []
         for url in markdownFiles(in: notes) {
             guard let raw = read(url) else {
                 snapshot.unreadable.append(url.lastPathComponent)
                 continue
             }
-            let modified = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? .now
-            var (note, hasID) = FileFormat.decodeNote(raw, fallbackTitle: url.deletingPathExtension().lastPathComponent, modified: modified)
-            var stored = raw
-            if !hasID || seen.contains(note.id) {
-                if seen.contains(note.id) { note.id = UUID() }
-                stored = FileFormat.encode(note)
-                guard (try? write(stored, to: url)) != nil else {
-                    snapshot.unreadable.append(url.lastPathComponent)
-                    continue
+            if let (pad, hasID) = FileFormat.decodeDay(raw) {
+                if pads[pad.day] == nil {
+                    pads[pad.day] = Entry(item: pad, url: url, raw: raw)
+                    if !hasID { rewrite.insert(pad.day) }
+                } else {
+                    additions[pad.day, default: []].append((url, pad.entries))
                 }
+            } else {
+                let modified = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? .now
+                let text = FileFormat.decodeLooseNote(raw, fileName: url.deletingPathExtension().lastPathComponent)
+                let entries = text.isEmpty ? [] : [DayEntry(time: DateText.time(modified), text: text)]
+                additions[Calendar.current.startOfDay(for: modified), default: []].append((url, entries))
             }
-            seen.insert(note.id)
-            snapshot.notes.append(Entry(item: note, url: url, raw: stored))
         }
-        return snapshot
+        for day in Set(additions.keys).union(rewrite) {
+            let sources = additions[day] ?? []
+            var pad = pads[day]?.item ?? DayPad(day: day)
+            for source in sources { pad.merge(source.entries) }
+            let url = pads[day]?.url ?? freeURL(for: DateText.iso(day), in: notes)
+            let raw = FileFormat.encode(pad)
+            do {
+                if !pad.entries.isEmpty || pads[day] != nil {
+                    try write(raw, to: url)
+                    pads[day] = Entry(item: pad, url: url, raw: raw)
+                }
+                for source in sources { try? FileManager.default.trashItem(at: source.url, resultingItemURL: nil) }
+            } catch {
+                snapshot.unreadable += sources.map(\.url.lastPathComponent)
+            }
+        }
+        snapshot.pads = Array(pads.values)
     }
 
     func read(_ url: URL) -> String? {

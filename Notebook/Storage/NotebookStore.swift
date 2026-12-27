@@ -13,7 +13,7 @@ final class NotebookStore {
 
     private(set) var folder: Folder?
     private(set) var books: [Book] = []
-    private(set) var notes: [Note] = []
+    private(set) var pads: [DayPad] = []
     private(set) var unreadable: [String] = []
     private(set) var isUploaded = true
     private(set) var isLoaded = false
@@ -58,7 +58,7 @@ final class NotebookStore {
         self.folder = folder
         files = [:]
         books = []
-        notes = []
+        pads = []
         signature = ""
         if remember { UserDefaults.standard.set(root.path, forKey: Self.folderKey) }
         await reload(force: true)
@@ -112,16 +112,24 @@ final class NotebookStore {
             }
             return book
         }.sorted { ($0.created, $0.title) > ($1.created, $1.title) }
-        notes = snapshot.notes.map { entry in
-            state[entry.item.id] = FileState(url: entry.url, raw: entry.raw)
-            return entry.item
-        }.sorted { $0.modified > $1.modified }
+        let oldPads = Dictionary(pads.map { ($0.day, $0.entries) }, uniquingKeysWith: { first, _ in first })
+        pads = snapshot.pads.map { entry in
+            var pad = entry.item
+            state[pad.id] = FileState(url: entry.url, raw: entry.raw)
+            var candidates = oldPads[pad.day] ?? []
+            for index in pad.entries.indices {
+                if let match = candidates.firstIndex(where: { $0.sameContent(as: pad.entries[index]) }) {
+                    pad.entries[index].id = candidates.remove(at: match).id
+                }
+            }
+            return pad
+        }.sorted { $0.day > $1.day }
         files = state
         unreadable = snapshot.unreadable
     }
 
     func book(_ id: UUID?) -> Book? { books.first { $0.id == id } }
-    func note(_ id: UUID?) -> Note? { notes.first { $0.id == id } }
+    func pad(on day: Date) -> DayPad? { pads.first { $0.day == day } }
 
     func put(_ book: Book) {
         if let index = books.firstIndex(where: { $0.id == book.id }) {
@@ -133,16 +141,38 @@ final class NotebookStore {
         touch(book.id)
     }
 
-    func put(_ note: Note) {
-        var note = note
-        if let index = notes.firstIndex(where: { $0.id == note.id }) {
-            guard notes[index] != note else { return }
-            note.modified = .now
-            notes[index] = note
+    private func put(_ pad: DayPad) {
+        if let index = pads.firstIndex(where: { $0.id == pad.id }) {
+            pads[index] = pad
         } else {
-            notes.insert(note, at: 0)
+            pads.append(pad)
+            pads.sort { $0.day > $1.day }
         }
-        touch(note.id)
+        touch(pad.id)
+    }
+
+    func addEntry(_ text: String, at date: Date = .now) {
+        let day = Calendar.current.startOfDay(for: date)
+        var pad = pad(on: day) ?? DayPad(day: day)
+        pad.entries.append(DayEntry(time: DateText.time(date), text: text))
+        put(pad)
+    }
+
+    func editEntry(_ id: UUID, on day: Date, text: String) {
+        guard var pad = pad(on: day), let index = pad.entries.firstIndex(where: { $0.id == id }) else { return }
+        pad.entries[index].text = text
+        put(pad)
+    }
+
+    func deleteEntry(_ id: UUID, on day: Date) {
+        guard var pad = pad(on: day) else { return }
+        pad.entries.removeAll { $0.id == id }
+        if pad.entries.isEmpty {
+            guard trash(pad.id) else { return }
+            pads.removeAll { $0.id == pad.id }
+        } else {
+            put(pad)
+        }
     }
 
     func editBook(_ id: UUID, _ change: (inout Book) -> Void) {
@@ -151,21 +181,10 @@ final class NotebookStore {
         put(book)
     }
 
-    func editNote(_ id: UUID, _ change: (inout Note) -> Void) {
-        guard var note = note(id) else { return }
-        change(&note)
-        put(note)
-    }
-
     func deleteBook(_ id: UUID) {
         guard let book = book(id), trash(id) else { return }
         if let cover = book.cover { trashCover(cover) }
         books.removeAll { $0.id == id }
-    }
-
-    func deleteNote(_ id: UUID) {
-        guard note(id) != nil, trash(id) else { return }
-        notes.removeAll { $0.id == id }
     }
 
     private func trash(_ id: UUID) -> Bool {
@@ -241,8 +260,8 @@ final class NotebookStore {
             do {
                 if let book = book(id) {
                     try save(id, text: FileFormat.encode(book), title: book.title, directory: folder.books, folder: folder)
-                } else if let note = note(id) {
-                    try save(id, text: FileFormat.encode(note), title: note.displayTitle, directory: folder.notes, folder: folder)
+                } else if let pad = pads.first(where: { $0.id == id }) {
+                    try save(id, text: FileFormat.encode(pad), title: DateText.iso(pad.day), directory: folder.notes, folder: folder)
                 }
                 dirty.remove(id)
             } catch {

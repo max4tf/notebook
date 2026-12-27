@@ -4,8 +4,10 @@ struct BookPage: View {
     let book: Book
     @Environment(AppModel.self) private var app
     @Environment(NotebookStore.self) private var store
-    @State private var editing: UUID?
+    @FocusState private var isWriting: Bool
     @State private var deleting: BookNote?
+
+    private var editing: UUID? { app.editing[book.id] }
 
     private var draft: Binding<String> {
         Binding(get: { app.drafts[book.id] ?? "" }, set: { app.drafts[book.id] = $0 })
@@ -91,33 +93,21 @@ struct BookPage: View {
     }
 
     private func row(_ note: BookNote) -> some View {
-        BookNoteRow(note: note) {
-            editing = note.id
+        EntryRow(label: note.pageLabel, text: note.text, detail: DateText.long(note.date)) {
+            app.editing[book.id] = note.id
             app.drafts[book.id] = note.text
             app.draftPages[book.id] = note.page
+            isWriting = true
         } onDelete: {
             deleting = note
         }
     }
 
     private var composer: some View {
-        VStack(spacing: 8) {
-            PaperEditor(placeholder: "Was willst du dir merken?", text: draft)
-                .frame(height: 78)
-            HStack(spacing: 10) {
-                Text("Seite").font(Theme.body(15, 500))
-                InputField(placeholder: "", text: draftPage).frame(width: 76).accessibilityLabel("Seite")
-                Spacer()
-                if editing != nil { Button("Abbrechen") { clear() }.buttonStyle(TextButton(height: 44)) }
-                Button(editing == nil ? "Notiz speichern" : "Änderung speichern") { save() }
-                    .buttonStyle(FilledButton())
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
+        Composer(placeholder: "Was willst du dir merken?", text: draft, isEditing: editing != nil, focus: $isWriting, onSave: save, onCancel: clear) {
+            Text("Seite").font(Theme.body(15, 500))
+            InputField(placeholder: "", text: draftPage).frame(width: 76).accessibilityLabel("Seite")
         }
-        .padding(14)
-        .background(.white, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.cover, lineWidth: 1.5))
     }
 
     private func save() {
@@ -136,46 +126,8 @@ struct BookPage: View {
     }
 
     private func clear() {
-        editing = nil
+        app.editing[book.id] = nil
         app.drafts[book.id] = nil
         app.draftPages[book.id] = nil
-    }
-}
-
-private struct BookNoteRow: View {
-    let note: BookNote
-    let onEdit: () -> Void
-    let onDelete: () -> Void
-    @State private var isHovered = false
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Text(note.pageLabel)
-                .font(Theme.display(17, 600))
-                .foregroundStyle(Theme.cover)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .frame(width: 56, alignment: .leading)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(note.text)
-                    .font(Theme.body(17))
-                    .lineSpacing(5)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 580, alignment: .leading)
-                Text(DateText.long(note.date)).font(Theme.body(14)).foregroundStyle(Theme.muted)
-            }
-            Spacer(minLength: 0)
-            MoreMenu { actions }.opacity(isHovered ? 1 : 0)
-        }
-        .contentShape(Rectangle())
-        .onHover { isHovered = $0 }
-        .contextMenu { actions }
-    }
-
-    @ViewBuilder private var actions: some View {
-        Button("Bearbeiten", action: onEdit)
-        Divider()
-        Button("Löschen …", role: .destructive, action: onDelete)
     }
 }
