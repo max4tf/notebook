@@ -11,7 +11,7 @@ enum Theme {
     static let cover = Color(hex: 0x1F2A5C)
     static let coverText = Color(hex: 0xC3CBEE)
     static let band = Color(hex: 0xF5B82E)
-    static let rail = dynamic(0x1F2A5C, 0x10173A)
+    static let rail = dynamic(0x1F2A5C, 0x0B1130)
     static let desk = dynamic(0xF3F4F7, 0x10173A)
     static let card = dynamic(0xFFFFFF, 0x1C2656)
     static let ink = dynamic(0x14172A, 0xF1F3FF)

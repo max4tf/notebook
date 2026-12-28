@@ -62,17 +62,22 @@ struct DrawnCover: View {
         Look(base: 0xF4B9C6, ink: 0x5A1230, shapes: [(0xD8456B, "O 100 198 70"), (0x5A1230, "M 30 198 L 170 198 L 170 300 L 30 300 Z"), (0xFFF1F3, "O 100 198 18")])
     ]
 
-    private var look: Look {
+    static func spine(seed: String) -> SpineColors {
+        let look = look(seed)
+        return SpineColors(base: look.base, ink: look.ink, band: look.shapes[1].0 == look.base ? look.ink : look.shapes[1].0)
+    }
+
+    private static func look(_ seed: String) -> Look {
         let value = seed.unicodeScalars.reduce(UInt32(7)) { ($0 &* 31) &+ $1.value }
-        return Self.looks[Int(((value &* 2_654_435_761) >> 16) % UInt32(Self.looks.count))]
+        return looks[Int(((value &* 2_654_435_761) >> 16) % UInt32(looks.count))]
     }
 
     var body: some View {
-        let look = look
+        let look = Self.look(seed)
         ZStack(alignment: .topLeading) {
             Color(hex: look.base)
             ForEach(look.shapes.indices, id: \.self) { index in
-                CoverShape(data: look.shapes[index].1).fill(Color(hex: look.shapes[index].0))
+                DrawnShape(data: look.shapes[index].1).fill(Color(hex: look.shapes[index].0))
             }
             GeometryReader { geometry in
                 Text(title)
@@ -88,11 +93,12 @@ struct DrawnCover: View {
     }
 }
 
-private struct CoverShape: Shape {
+struct DrawnShape: Shape {
     let data: String
+    var box = CGSize(width: 200, height: 300)
 
     func path(in rect: CGRect) -> Path {
-        parse().applying(CGAffineTransform(scaleX: rect.width / 200, y: rect.height / 300))
+        parse().applying(CGAffineTransform(scaleX: rect.width / box.width, y: rect.height / box.height))
     }
 
     private func parse() -> Path {

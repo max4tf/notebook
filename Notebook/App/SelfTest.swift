@@ -47,7 +47,25 @@ enum SelfTest {
         let back = FileFormat.decodeDay(FileFormat.encode(pad))
         check(back?.hasID == true && back?.pad.id == pad.id && back?.pad.day == pad.day && back.map { zip($0.pad.entries, pad.entries).allSatisfy { $0.sameContent(as: $1) } && $0.pad.entries.count == 2 } == true, "Tagesblock bleibt gleich")
         check(FileFormat.fileName("../a:b/c") == "a b c" && FileFormat.fileName("  ") == "Ohne Titel", "Dateinamen")
+        let colors = SpineColors.from(sampleCover(0xD3BCB2, 0x5A1650))
+        check(colors.map { SpineColors.contrast($0.base, 0xD3BCB2) < 1.1 && SpineColors.contrast($0.band, 0x5A1650) < 1.2 && $0.ink == $0.band } == true, "Buchrücken nimmt die Farben vom Cover")
+        let many = (0..<60).map { Book(title: "Ein Buch mit Nummer \($0)") }
+        let rows = Shelving.rows(many, width: 560, tallest: 190)
+        check(rows.flatMap { $0 }.map(\.id) == many.map(\.id) && rows.allSatisfy { $0.reduce(0) { $0 + Shelving.size($1, tallest: 190).width + Shelving.gap } <= 520 }, "Bücher passen auf die Bretter")
         check(UpdateChecker.isNewer("1.0.12", than: "1.0.9") && !UpdateChecker.isNewer("1.0.9", than: "1.0.9"), "Versionsvergleich")
+    }
+
+    private static func sampleCover(_ base: UInt32, _ accent: UInt32) -> Data {
+        let image = NSImage(size: NSSize(width: 200, height: 300), flipped: false) { rect in
+            NSColor(Color(hex: base)).setFill()
+            rect.fill()
+            NSColor.black.setFill()
+            NSRect(x: 0, y: 0, width: 200, height: 60).fill()
+            NSColor(Color(hex: accent)).setFill()
+            NSRect(x: 30, y: 180, width: 140, height: 50).fill()
+            return true
+        }
+        return image.tiffRepresentation ?? Data()
     }
 
     private static func storage() async {
@@ -244,6 +262,7 @@ enum Screenshots {
                 BookNote(page: "23", text: "Grete kümmert sich am Anfang als Einzige um ihn.")
             ]))
         }
+        if let id = store.books.first?.id { store.setCover(sampleCover(0xD3BCB2, 0x5A1650), for: id) }
         let now = Date.now
         for (days, text) in [(5, "Reclam-Regal durchsehen."), (2, "Für den Sommer: zwei kurze Romane mitnehmen."), (1, "Schöne Sätze sofort aufschreiben, mit Seitenzahl.\n\nBeim zweiten Lesen vergleichen, was mir jetzt auffällt."), (1, "Buch zurückgeben."), (0, "Heute 40 Seiten geschafft."), (0, "Idee: am Ende jedes Buchs drei Sätze Fazit schreiben.")] {
             store.addEntry(text, at: now.addingTimeInterval(Double(-days) * 86400))
@@ -260,6 +279,9 @@ enum Screenshots {
         app.query = "roman"
         await shot("3b-suche")
         app.query = ""
+        app.litBook = store.books[3].id
+        await shot("4b-herausgenommen")
+        app.litBook = nil
         await shot("4-buecher-klein", size: NSSize(width: 1060, height: 640))
         app.openBook = store.books.first?.id
         await shot("5-buch")
@@ -289,7 +311,14 @@ enum Screenshots {
         await shot("d3-notizen")
         app.section = .todos
         await shot("d4-todos")
-        for book in store.books.dropFirst() { store.editBook(book.id) { $0.isReading = false } }
+        let names = ["Die Verwandlung", "Der Prozess", "Woyzeck", "Immensee", "Demian", "Der Sandmann", "Nathan der Weise", "Der Untertan", "Die Leiden des jungen Werthers", "Michael Kohlhaas", "Professor Unrat", "Emilia Galotti", "Das Schloss", "Die Räuber", "Fabian: Die Geschichte eines Moralisten", "Homo faber", "Der Vorleser", "Tonio Kröger", "Das Parfum", "Berlin Alexanderplatz", "Die Physiker", "Der Steppenwolf", "Draußen vor der Tür", "Tschick", "Momo", "Irrungen, Wirrungen"]
+        for name in names { store.put(Book(title: name, author: "Test", isReading: false)) }
+        app.litBook = nil
+        app.section = .books
+        await shot("d6-viele")
+        while store.books.count > 1 { if let id = store.books.first(where: { !$0.title.hasPrefix("Konflikte") })?.id { store.deleteBook(id) } else { break } }
+        if let id = store.books.first?.id { store.editBook(id) { $0.notes = [] } }
+        app.litBook = nil
         app.section = .books
         await shot("d5-ein-buch")
         application(.aqua)

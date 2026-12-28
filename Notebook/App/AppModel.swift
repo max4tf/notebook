@@ -17,7 +17,10 @@ final class AppModel {
     var section: Section = .books {
         didSet { openBook = nil }
     }
-    var openBook: UUID?
+    var openBook: UUID? {
+        didSet { if let openBook { litBook = openBook } }
+    }
+    var litBook: UUID?
     var openDay: Date?
     var writeRequest = 0
     var handledRequest = 0

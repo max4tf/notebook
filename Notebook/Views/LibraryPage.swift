@@ -10,72 +10,110 @@ struct LibraryPage: View {
     private var days: [DayPad] { app.query.isEmpty ? [] : store.pads.filter { $0.matches(app.query) } }
 
     var body: some View {
-        @Bindable var app = app
-        let reading = shown.filter(\.isReading)
-        let done = shown.filter { !$0.isReading }
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 12) {
-                    Text(app.ownerName.isEmpty ? "Notebook" : "Notebook von \(app.ownerName)")
-                        .font(Theme.display(32)).lineLimit(1).minimumScaleFactor(0.7)
-                    Spacer(minLength: 20)
-                    InputField(placeholder: "Suchen", text: $app.query).focused($isSearching).frame(width: 250)
-                    Button { app.editor = BookEditorTarget() } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(Theme.onAccent)
-                            .frame(width: 44, height: 44)
-                            .background(Theme.accent, in: Circle())
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("Buch eintragen")
-                    .accessibilityLabel("Buch eintragen")
-                }
-                .padding(.bottom, 32)
-
-                if !store.unreadable.isEmpty {
-                    Text("Diese Dateien konnten nicht gelesen werden: \(store.unreadable.joined(separator: ", "))")
-                        .padding(.bottom, 24)
-                }
-                if store.books.isEmpty, app.query.isEmpty { empty }
-                if !reading.isEmpty {
-                    heading("Lese ich gerade")
-                    Group {
-                        if reading.count == 1, let book = reading.first {
-                            ReadingCard(book: book, isLarge: true)
-                        } else {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 400), spacing: 20, alignment: .top)], spacing: 20) {
-                                ForEach(reading) { ReadingCard(book: $0) }
-                            }
-                        }
-                    }
-                    .padding(.bottom, 38)
-                }
-                if !done.isEmpty {
-                    heading("Gelesen")
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 200), spacing: 26, alignment: .top)], alignment: .leading, spacing: 32) {
-                        ForEach(done) { BookTile(book: $0) }
-                    }
-                    .padding(.bottom, 38)
-                }
-                if !days.isEmpty {
-                    heading("Notizen")
-                    VStack(spacing: 8) { ForEach(days) { dayRow($0) } }
-                        .padding(.bottom, 38)
-                }
-                if !todos.isEmpty {
-                    heading("Todos")
-                    VStack(spacing: 8) { ForEach(todos) { todoRow($0) } }
-                }
-                if !app.query.isEmpty, shown.isEmpty, days.isEmpty, todos.isEmpty {
-                    Text("Nichts gefunden.").font(Theme.body(17))
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            if !store.unreadable.isEmpty {
+                Text("Diese Dateien konnten nicht gelesen werden: \(store.unreadable.joined(separator: ", "))").padding(.top, 14)
             }
-            .padding(EdgeInsets(top: 30, leading: 40, bottom: 20, trailing: 40))
+            if app.query.isEmpty { room } else { results }
         }
+        .padding(EdgeInsets(top: 30, leading: 40, bottom: 0, trailing: 40))
+        .background(Theme.desk)
+        .environment(\.colorScheme, .dark)
         .onAppear { if app.wantsSearch { focusSearch() } }
         .onChange(of: app.wantsSearch) { if app.wantsSearch { focusSearch() } }
+    }
+
+    private var header: some View {
+        @Bindable var app = app
+        return HStack(spacing: 12) {
+            Text(app.ownerName.isEmpty ? "Notebook" : "Notebook von \(app.ownerName)")
+                .font(Theme.display(32)).lineLimit(1).minimumScaleFactor(0.7)
+            Spacer(minLength: 20)
+            InputField(placeholder: "Suchen", text: $app.query).focused($isSearching).frame(width: 250)
+            Button { app.editor = BookEditorTarget() } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(Theme.onAccent)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.accent, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Buch eintragen")
+            .accessibilityLabel("Buch eintragen")
+        }
+    }
+
+    private var room: some View {
+        GeometryReader { geometry in
+            let sorted = store.books.filter(\.isReading) + store.books.filter { !$0.isReading }
+            let lit = store.book(app.litBook) ?? sorted.first
+            let stageWidth = min(400, geometry.size.width * 0.36)
+            HStack(alignment: .top, spacing: 40) {
+                Group {
+                    if let lit { Stage(book: lit, height: geometry.size.height) } else { empty(geometry.size.height) }
+                }
+                .frame(width: stageWidth)
+                shelves(sorted, lit: lit?.id, size: CGSize(width: geometry.size.width - stageWidth - 40, height: geometry.size.height - 34))
+            }
+        }
+        .padding(.top, 10)
+    }
+
+    private func shelves(_ books: [Book], lit: UUID?, size: CGSize) -> some View {
+        let fitting = max(2, Int(size.height / 232))
+        let tallest = min(200, size.height / CGFloat(fitting) - 56)
+        let filled = Shelving.rows(books, width: size.width, tallest: tallest)
+        let count = books.count <= 1 ? 2 : max(fitting, filled.count)
+        let height = size.height / CGFloat(min(count, fitting))
+        return ScrollView {
+            VStack(spacing: 0) {
+                ForEach(0..<count, id: \.self) { index in
+                    let row = index < filled.count ? filled[index] : []
+                    Shelf(
+                        books: row, height: height, tallest: tallest, taken: lit,
+                        ornament: index == 0 ? .globe : index == 1 || row.isEmpty ? .plant : .none,
+                        hint: index == 0 && books.count == 1 ? "Hier stehen bald deine gelesenen Bücher." : ""
+                    ) { book in
+                        withAnimation(.easeInOut(duration: 0.25)) { app.litBook = book.id }
+                    }
+                }
+            }
+            .padding(.bottom, 34)
+        }
+        .scrollIndicators(count > fitting ? .automatic : .never)
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private var results: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if !shown.isEmpty {
+                        ForEach(Array(Shelving.rows(shown, width: geometry.size.width, tallest: 180).enumerated()), id: \.offset) { _, row in
+                            Shelf(books: row, height: 240, tallest: 180) { app.openBook = $0.id }
+                        }
+                        Color.clear.frame(height: 38)
+                    }
+                    if !days.isEmpty {
+                        heading("Notizen")
+                        VStack(spacing: 8) { ForEach(days) { dayRow($0) } }
+                            .padding(.bottom, 38)
+                    }
+                    if !todos.isEmpty {
+                        heading("Todos")
+                        VStack(spacing: 8) { ForEach(todos) { todoRow($0) } }
+                    }
+                    if shown.isEmpty, days.isEmpty, todos.isEmpty {
+                        Text("Nichts gefunden.").font(Theme.body(17))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 24)
+            }
+        }
+        .padding(.top, 24)
     }
 
     private func focusSearch() {
@@ -87,15 +125,30 @@ struct LibraryPage: View {
         Text(text).font(Theme.display(20, 600)).padding(.bottom, 14).accessibilityAddTraits(.isHeader)
     }
 
-    private var empty: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("Welches Buch liest du gerade?").font(Theme.display(30))
-            Text("Trag es mit Cover ein und sammle hier deine Notizen dazu.").font(Theme.body(17)).foregroundStyle(Theme.muted)
-            Button("Buch eintragen") { app.editor = BookEditorTarget() }.buttonStyle(FilledButton(height: 48)).fixedSize()
+    private func empty(_ height: CGFloat) -> some View {
+        let cover = Stage.coverHeight(height)
+        return VStack(spacing: 0) {
+            Button { app.editor = BookEditorTarget() } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 34, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: cover * 2 / 3, height: cover)
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.dash, style: StrokeStyle(lineWidth: 2, dash: [7, 5])))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Buch eintragen")
+            .padding(.top, 60)
+            Board().frame(width: cover * 2 / 3 + 90)
+            Text("Welches Buch liest du gerade?").font(Theme.display(25)).padding(.top, 26)
+            Text("Trag es mit Cover ein und sammle hier deine Notizen dazu.")
+                .font(Theme.body(16)).foregroundStyle(Theme.muted).padding(.top, 8).padding(.bottom, 18)
+            Button("Buch eintragen") { app.editor = BookEditorTarget() }.buttonStyle(FilledButton(height: 46)).fixedSize()
         }
-        .padding(36)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(radius: 24)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .background(alignment: .top) { Glow(strength: 0.38).frame(height: cover + 260).padding(.horizontal, -40).offset(y: -20) }
+        .overlay(alignment: .top) { Lamp() }
     }
 
     private func todoRow(_ todo: Todo) -> some View {
@@ -139,45 +192,48 @@ struct LibraryPage: View {
     }
 }
 
-private struct ReadingCard: View {
+private struct Stage: View {
     let book: Book
-    var isLarge = false
+    let height: CGFloat
     @Environment(AppModel.self) private var app
 
+    static func coverHeight(_ height: CGFloat) -> CGFloat { min(370, max(210, height - 340)) }
+
     var body: some View {
-        HStack(alignment: isLarge ? .center : .top, spacing: isLarge ? 44 : 22) {
-            CoverView(book: book, titleSize: isLarge ? 26 : 17).frame(width: isLarge ? 212 : 138)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(book.title)
-                    .font(Theme.display(isLarge ? 38 : 21))
-                    .lineSpacing(-3)
-                    .lineLimit(isLarge ? 3 : 2)
-                    .minimumScaleFactor(0.8)
-                    .padding(.top, 2)
-                if !book.author.isEmpty {
-                    Text(book.author).font(Theme.body(isLarge ? 17 : 15)).foregroundStyle(Theme.muted).lineLimit(1).padding(.top, isLarge ? 8 : 3)
+        let cover = Self.coverHeight(height)
+        VStack(spacing: 0) {
+            CoverView(book: book, titleSize: cover / 13)
+                .frame(width: cover * 2 / 3, height: cover)
+                .id(book.id)
+                .transition(.opacity)
+                .padding(.top, 60)
+            Board().frame(width: cover * 2 / 3 + 90)
+            Text(book.title)
+                .font(Theme.display(25)).lineSpacing(-3).lineLimit(3).minimumScaleFactor(0.7)
+                .padding(.top, 26)
+            Text(book.author.isEmpty ? status : "\(book.author), \(status)")
+                .font(Theme.body(15)).foregroundStyle(Theme.muted).lineLimit(1).padding(.top, 6)
+            Text(book.notes.last?.text ?? "Noch keine Notiz.")
+                .font(Theme.body(16)).lineSpacing(3).lineLimit(3)
+                .foregroundStyle(book.notes.isEmpty ? Theme.muted : Theme.ink)
+                .frame(maxWidth: 340)
+                .padding(.top, 12)
+            HStack(spacing: 10) {
+                Button("Notiz schreiben") {
+                    app.wantsWriting = true
+                    app.openBook = book.id
                 }
-                Text(book.notes.last?.text ?? "Noch keine Notiz.")
-                    .font(Theme.body(isLarge ? 18 : 16)).lineSpacing(4).lineLimit(isLarge ? 3 : 4)
-                    .foregroundStyle(book.notes.isEmpty ? Theme.muted : Theme.ink)
-                    .padding(.top, isLarge ? 20 : 12)
-                if isLarge { Color.clear.frame(height: 26) } else { Spacer(minLength: 12) }
-                HStack(spacing: 10) {
-                    if isLarge {
-                        write.buttonStyle(FilledButton())
-                        if !book.notes.isEmpty { Button(book.countText) { app.openBook = book.id }.buttonStyle(SoftButton(height: 44)) }
-                    } else {
-                        write.buttonStyle(SoftButton())
-                    }
-                }
+                .buttonStyle(FilledButton(height: 46))
+                if !book.notes.isEmpty { Button(book.countText) { app.openBook = book.id }.buttonStyle(SoftButton(height: 46)) }
             }
-            .frame(maxWidth: 620, alignment: .leading)
-            Spacer(minLength: 0)
+            .fixedSize()
+            .padding(.top, 18)
         }
-        .frame(height: isLarge ? 318 : 207)
-        .padding(isLarge ? 32 : 20)
-        .card(radius: isLarge ? 28 : 24)
-        .contentShape(RoundedRectangle(cornerRadius: 24))
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .background(alignment: .top) { Glow(strength: 0.38).frame(height: cover + 260).padding(.horizontal, -40).offset(y: -20) }
+        .overlay(alignment: .top) { Lamp() }
+        .contentShape(Rectangle())
         .onTapGesture { app.openBook = book.id }
         .accessibilityAction(named: "Öffnen") { app.openBook = book.id }
         .contextMenu {
@@ -186,38 +242,7 @@ private struct ReadingCard: View {
         }
     }
 
-    private var write: some View {
-        Button("Notiz schreiben") {
-            app.wantsWriting = true
-            app.openBook = book.id
-        }
-    }
-}
-
-private struct BookTile: View {
-    let book: Book
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        Button { app.openBook = book.id } label: {
-            VStack(alignment: .leading, spacing: 12) {
-                CoverView(book: book, titleSize: 18)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(book.title).font(Theme.body(15, 600)).lineLimit(2)
-                    if !book.author.isEmpty { Text(book.author).font(Theme.body(14)).foregroundStyle(Theme.muted).lineLimit(1) }
-                }
-                .multilineTextAlignment(.leading)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(book.title), \(book.author), \(book.countText)")
-        .accessibilityAddTraits(.isButton)
-        .contextMenu {
-            Button("Buch bearbeiten …") { app.editor = BookEditorTarget(book: book) }
-        }
-    }
+    private var status: String { book.isReading ? "lese ich gerade" : "gelesen" }
 }
 
 struct BookEditor: View {
