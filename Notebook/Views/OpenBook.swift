@@ -70,8 +70,10 @@ struct RuledPage<Content: View>: View {
                 .padding(.trailing, 28)
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .topLeading)
                 .background(alignment: .topLeading) {
-                    RuledLines(start: PageText.line * 2.5).fill(Theme.rule)
-                    Rectangle().fill(Theme.marginRule).frame(width: 1.5).padding(.leading, Self.margin - 12)
+                    ZStack(alignment: .topLeading) {
+                        RuledLines(start: PageText.line * 2.5).fill(Theme.rule)
+                        Rectangle().fill(Theme.marginRule).frame(width: 1.5).padding(.leading, Self.margin - 11)
+                    }
                 }
             }
             .scrollIndicators(.never)
@@ -93,7 +95,7 @@ struct PageEntry: View {
             VStack(alignment: .leading, spacing: 0) {
                 PageText(text: .constant(text))
                 HStack(spacing: 8) {
-                    if let detail { Text(detail).font(Theme.body(14)).foregroundStyle(Theme.muted) }
+                    if let detail { Text(detail).font(Theme.body(14)).foregroundStyle(Theme.muted).frame(maxHeight: .infinity, alignment: .bottom) }
                     Spacer(minLength: 0)
                     MoreMenu { actions }.opacity(isHovered ? 1 : 0)
                 }
@@ -122,7 +124,8 @@ struct MarginLabel: View {
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .padding(.trailing, 20)
-            .frame(width: RuledPage<EmptyView>.margin, height: PageText.line, alignment: .trailing)
+            .frame(width: RuledPage<EmptyView>.margin, height: PageText.line, alignment: .bottomTrailing)
+            .offset(y: 1)
     }
 }
 
@@ -139,7 +142,7 @@ struct PageWriter<Margin: View>: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            margin.frame(width: RuledPage<EmptyView>.margin, height: PageText.line, alignment: .trailing)
+            margin.frame(width: RuledPage<EmptyView>.margin, height: PageText.line, alignment: .bottomTrailing)
             VStack(alignment: .leading, spacing: 0) {
                 PageText(text: $text, isEditable: true, placeholder: placeholder, focus: focus)
                 if !isEmpty || onCancel != nil {

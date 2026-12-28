@@ -99,7 +99,7 @@ struct NotesPage: View {
                     clear(AppModel.dailyKey)
                     focus += 1
                 } margin: {
-                    EmptyView()
+                    Color.clear
                 }
             }
         }

@@ -26,7 +26,7 @@ struct PageText: NSViewRepresentable {
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = line
         style.maximumLineHeight = line
-        return [.font: font, .foregroundColor: Theme.inkColor, .paragraphStyle: style, .baselineOffset: 1]
+        return [.font: font, .foregroundColor: Theme.inkColor, .paragraphStyle: style, .baselineOffset: -2]
     }
 
     @Binding var text: String

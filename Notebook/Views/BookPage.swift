@@ -161,6 +161,7 @@ private struct PageNumberField: View {
             .foregroundStyle(Theme.accent)
             .frame(width: 50)
             .padding(.trailing, 20)
+            .offset(y: 1)
             .help("Seitenzahl im Buch")
             .accessibilityLabel("Seite")
     }
