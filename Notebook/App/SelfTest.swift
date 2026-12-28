@@ -55,7 +55,7 @@ enum SelfTest {
         check(UpdateChecker.isNewer("1.0.12", than: "1.0.9") && !UpdateChecker.isNewer("1.0.9", than: "1.0.9"), "Versionsvergleich")
     }
 
-    private static func sampleCover(_ base: UInt32, _ accent: UInt32) -> Data {
+    static func sampleCover(_ base: UInt32, _ accent: UInt32) -> Data {
         let image = NSImage(size: NSSize(width: 200, height: 300), flipped: false) { rect in
             NSColor(Color(hex: base)).setFill()
             rect.fill()
@@ -262,7 +262,7 @@ enum Screenshots {
                 BookNote(page: "23", text: "Grete kümmert sich am Anfang als Einzige um ihn.")
             ]))
         }
-        if let id = store.books.first?.id { store.setCover(sampleCover(0xD3BCB2, 0x5A1650), for: id) }
+        if let id = store.books.first?.id { store.setCover(SelfTest.sampleCover(0xD3BCB2, 0x5A1650), for: id) }
         let now = Date.now
         for (days, text) in [(5, "Reclam-Regal durchsehen."), (2, "Für den Sommer: zwei kurze Romane mitnehmen."), (1, "Schöne Sätze sofort aufschreiben, mit Seitenzahl.\n\nBeim zweiten Lesen vergleichen, was mir jetzt auffällt."), (1, "Buch zurückgeben."), (0, "Heute 40 Seiten geschafft."), (0, "Idee: am Ende jedes Buchs drei Sätze Fazit schreiben.")] {
             store.addEntry(text, at: now.addingTimeInterval(Double(-days) * 86400))
