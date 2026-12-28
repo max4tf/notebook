@@ -51,7 +51,7 @@ enum SelfTest {
         check(colors.map { SpineColors.contrast($0.base, 0xD3BCB2) < 1.1 && SpineColors.contrast($0.band, 0x5A1650) < 1.2 && $0.ink == $0.band } == true, "Buchrücken nimmt die Farben vom Cover")
         let many = (0..<60).map { Book(title: "Ein Buch mit Nummer \($0)") }
         let rows = Shelving.rows(many, width: 560, tallest: 190)
-        check(rows.flatMap { $0 }.map(\.id) == many.map(\.id) && rows.allSatisfy { $0.reduce(0) { $0 + Shelving.size($1, tallest: 190).width + Shelving.gap } <= 520 }, "Bücher passen auf die Bretter")
+        check(rows.flatMap { $0 }.map(\.id) == many.map(\.id) && rows.enumerated().allSatisfy { index, row in row.reduce(0) { $0 + Shelving.size($1, tallest: 190).width + Shelving.gap } <= (index < 2 ? 390 : 520) }, "Bücher passen auf die Bretter")
         check(UpdateChecker.isNewer("1.0.12", than: "1.0.9") && !UpdateChecker.isNewer("1.0.9", than: "1.0.9"), "Versionsvergleich")
     }
 
@@ -276,7 +276,7 @@ enum Screenshots {
         store.addTodo("Regal ausmisten", due: nil)
         if let id = store.todos.last?.id { store.moveTodo(id, to: .done) }
         if let id = store.todos.dropFirst().first?.id { store.moveTodo(id, to: .doing) }
-        app.query = "roman"
+        app.query = "der"
         await shot("3b-suche")
         app.query = ""
         app.litBook = store.books[3].id

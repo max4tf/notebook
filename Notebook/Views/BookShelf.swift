@@ -84,7 +84,7 @@ enum Shelving {
         var used: CGFloat = 0
         for book in books {
             let needed = size(book, tallest: tallest).width + gap
-            let limit = width - inset * 2 - (rows.count <= 1 ? ornament : 0)
+            let limit = width - inset * 2 - (rows.count <= 2 ? ornament : 0)
             if rows.isEmpty || used + needed > limit {
                 rows.append([])
                 used = 0

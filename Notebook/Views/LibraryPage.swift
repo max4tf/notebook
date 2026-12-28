@@ -64,8 +64,8 @@ struct LibraryPage: View {
     private func shelves(_ books: [Book], lit: UUID?, size: CGSize) -> some View {
         let fitting = max(2, Int(size.height / 232))
         let tallest = min(200, size.height / CGFloat(fitting) - 56)
-        let filled = Shelving.rows(books, width: size.width, tallest: tallest)
-        let count = books.count <= 1 ? 2 : max(fitting, filled.count)
+        let filled = books.count == 1 ? [] : Shelving.rows(books, width: size.width, tallest: tallest)
+        let count = max(2, filled.count)
         let height = size.height / CGFloat(min(count, fitting))
         return ScrollView {
             VStack(spacing: 0) {
@@ -73,7 +73,7 @@ struct LibraryPage: View {
                     let row = index < filled.count ? filled[index] : []
                     Shelf(
                         books: row, height: height, tallest: tallest, taken: lit,
-                        ornament: index == 0 ? .globe : index == 1 || row.isEmpty ? .plant : .none,
+                        ornament: index == 0 ? .globe : index == 1 ? .plant : .none,
                         hint: index == 0 && books.count == 1 ? "Hier stehen bald deine gelesenen Bücher." : ""
                     ) { book in
                         withAnimation(.easeInOut(duration: 0.25)) { app.litBook = book.id }
