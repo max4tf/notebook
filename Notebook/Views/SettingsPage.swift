@@ -8,10 +8,16 @@ struct SettingsPage: View {
     @Environment(UpdateChecker.self) private var updater
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Einstellungen").font(Theme.display(32)).padding(EdgeInsets(top: 30, leading: 40, bottom: 14, trailing: 40))
+            sections
+        }
+    }
+
+    private var sections: some View {
         @Bindable var app = app
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Einstellungen").font(Theme.display(32)).padding(.bottom, 28)
                 section {
                     status(cloudTitle, cloudDetail, cloudSymbol)
                     Text("Jedes Buch und jeder Tag ist eine eigene Textdatei, dazu kommt eine für deine Todos. \(store.folder?.isInCloud == true ? "Du kannst sie auch auf dem iPhone in der App „Dateien“ öffnen. " : "")Änderungen erscheinen hier von selbst.")
@@ -70,7 +76,7 @@ struct SettingsPage: View {
                 }
             }
             .frame(maxWidth: 640, alignment: .leading)
-            .padding(EdgeInsets(top: 30, leading: 40, bottom: 40, trailing: 48))
+            .padding(EdgeInsets(top: 14, leading: 40, bottom: 40, trailing: 48))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

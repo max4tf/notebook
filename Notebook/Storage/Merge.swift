@@ -22,6 +22,7 @@ enum Merge {
         } else if theirs.verdict != base.verdict, theirs.verdict != mine.verdict, !theirs.verdict.isEmpty {
             result.verdict = [mine.verdict, theirs.verdict].filter { !$0.isEmpty }.joined(separator: "\n\n")
         }
+        result.chapters = mine.chapters == base.chapters ? theirs.chapters : entries(mine: mine.chapters, base: base.chapters, theirs: theirs.chapters, same: ==)
         if mine.extra == base.extra { result.extra = theirs.extra }
         return result
     }

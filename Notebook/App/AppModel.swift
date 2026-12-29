@@ -34,6 +34,7 @@ final class AppModel {
     var draftPages: [UUID: String] = [:]
     var draftQuotes: [UUID: Bool] = [:]
     var finishing: Book?
+    var openChapter: [UUID: String] = [:]
     let dictation = Dictation()
     enum Appearance: String, CaseIterable {
         case system, light, dark

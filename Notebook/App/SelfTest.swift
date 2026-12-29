@@ -27,18 +27,29 @@ enum SelfTest {
         var book = Book(title: "Momo", isReading: false)
         book.verdict = "Zeit ist Leben.\n\n## kein Abschnitt\n> kein Zitat"
         book.rating = 4
+        book.chapters = ["Prolog", "Kapitel 2"]
         book.finished = Calendar.current.startOfDay(for: .now)
-        book.notes = [BookNote(page: "61", text: "Erster Satz.\n\n# Zweiter > Satz.", isQuote: true), BookNote(text: "> sieht nur so aus"), BookNote(text: "Normal")]
+        book.notes = [BookNote(page: "61", text: "Erster Satz.\n\n# Zweiter > Satz.", isQuote: true, chapter: "Kapitel 2"), BookNote(text: "> sieht nur so aus"), BookNote(text: "Normal")]
         let read = FileFormat.decodeBook(FileFormat.encode(book), fallbackTitle: "").book
         check(read.verdict == book.verdict && read.rating == 4 && read.finished == book.finished, "Fazit, Bewertung und Datum bleiben gleich")
         check(read.notes.count == 3 && zip(read.notes, book.notes).allSatisfy { $0.sameContent(as: $1) }, "Zitate bleiben Zitate")
         check(FileFormat.encode(read) == FileFormat.encode(book), "Datei mit Fazit ist stabil")
+        check(read.chapters == book.chapters && read.chapterPages == [nil, "Prolog", "Kapitel 2", ""], "Kapitel bleiben in ihrer Reihenfolge")
+        var edited = read
+        edited.renameChapter("Kapitel 2", to: "Der Deich")
+        edited.moveChapter("Der Deich", by: -1)
+        check(edited.chapters == ["Der Deich", "Prolog"] && edited.notes[0].chapter == "Der Deich", "Umbenanntes Kapitel behält seine Notizen")
+        edited.removeChapter("Der Deich")
+        check(edited.chapters == ["Prolog"] && edited.notes.count == 3 && edited.notes[0].chapter.isEmpty, "Entferntes Kapitel löscht keine Notiz")
         var mine = book, theirs = book
+        mine.chapters.append("Vom Mac")
+        theirs.chapters.append("Vom Handy")
         mine.verdict = "Vom Mac"
         theirs.verdict = "Vom Handy"
         theirs.rating = 5
         let merged = Merge.book(mine: mine, base: book, theirs: theirs)
         check(merged.verdict == "Vom Mac\n\nVom Handy" && merged.rating == 5, "Zwei Fazits: keins geht verloren")
+        check(merged.chapters == ["Prolog", "Kapitel 2", "Vom Mac", "Vom Handy"], "Kapitel von Mac und Handy werden zusammengeführt")
     }
 
     private static func dictation() {
@@ -363,6 +374,15 @@ enum Screenshots {
             app.litBook = nil
         }
         app.openBook = store.books.first?.id
+        store.editBook(store.books[0].id) {
+            $0.chapters = ["Kapitel 1", "Kapitel 2", "Die vier Schritte"]
+            $0.notes[0].chapter = "Kapitel 1"
+            $0.notes[2].chapter = "Kapitel 2"
+        }
+        await shot("k1-kapitel-alle")
+        app.openChapter[store.books[0].id] = "Kapitel 2"
+        await shot("k2-kapitel")
+        await shot("k3-kapitel-klein", size: NSSize(width: 1060, height: 640))
         app.drafts[store.books[0].id] = "Neue Notiz, die gerade entsteht.\nZweite Zeile."
         await shot("5b-schreiben")
         app.drafts = [:]

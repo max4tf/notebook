@@ -87,6 +87,9 @@ struct PageEntry: View {
     var detail: String?
     var isQuote = false
     var onQuote: (() -> Void)?
+    var chapters: [String] = []
+    var chapter = ""
+    var onChapter: (String) -> Void = { _ in }
     let onEdit: () -> Void
     let onDelete: () -> Void
     @State private var isHovered = false
@@ -112,6 +115,15 @@ struct PageEntry: View {
     @ViewBuilder private var actions: some View {
         Button("Bearbeiten", action: onEdit)
         if let onQuote { Button(isQuote ? "Kein Zitat mehr" : "Als Zitat markieren", action: onQuote) }
+        if !chapters.isEmpty {
+            Menu("Kapitel") {
+                ForEach(chapters, id: \.self) { name in
+                    Toggle(name, isOn: Binding(get: { name == chapter }, set: { _ in onChapter(name) }))
+                }
+                Divider()
+                Toggle("Ohne Kapitel", isOn: Binding(get: { chapter.isEmpty }, set: { _ in onChapter("") }))
+            }
+        }
         Button("Kopieren") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)

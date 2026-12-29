@@ -7,6 +7,8 @@ struct BookPage: View {
     @State private var focus = 0
     @State private var editFocus = 0
     @State private var deleting: BookNote?
+    @State private var edge: Edge = .trailing
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var editing: UUID? { app.editing[book.id] }
 
@@ -18,6 +20,19 @@ struct BookPage: View {
         Binding(get: { app.draftPages[id] ?? "" }, set: { app.draftPages[id] = $0 })
     }
 
+    private var chapter: String? {
+        guard let wanted = app.openChapter[book.id], book.chapterPages.contains(wanted) else { return nil }
+        return wanted
+    }
+
+    private func open(_ target: String?) {
+        guard target != chapter else { return }
+        let pages = book.chapterPages
+        edge = (pages.firstIndex(of: target) ?? pages.count) > (pages.firstIndex(of: chapter) ?? 0) ? .trailing : .leading
+        if let editing { clear(editing) }
+        withAnimation(.easeInOut(duration: 0.25)) { app.openChapter[book.id] = target }
+    }
+
     private func draftQuote(_ id: UUID) -> Binding<Bool> {
         Binding(get: { app.draftQuotes[id] ?? false }, set: { app.draftQuotes[id] = $0 })
     }
@@ -27,6 +42,8 @@ struct BookPage: View {
             HStack(spacing: 8) {
                 RoundButton(symbol: "chevron.left", label: "Zurück") { app.openBook = nil }
                     .keyboardShortcut("[", modifiers: .command)
+                Spacer()
+                if !book.allChapters.isEmpty { pager }
                 Spacer()
                 status
                 Menu {
@@ -54,10 +71,10 @@ struct BookPage: View {
             OpenBook {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        CoverView(book: book, titleSize: 22)
-                            .frame(width: 176)
+                        CoverView(book: book, titleSize: 16)
+                            .frame(width: 124)
                             .coverDrop { store.setCover($0, for: book.id) }
-                            .padding(.bottom, 28)
+                            .padding(.bottom, 22)
                         Text(book.title).font(Theme.display(27)).lineSpacing(-2).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         if !book.author.isEmpty { Text(book.author).font(Theme.body(16)).foregroundStyle(Theme.muted).padding(.top, 8) }
                         if book.rating > 0 { Stars(rating: book.rating, size: 17).padding(.top, 16) }
@@ -66,25 +83,27 @@ struct BookPage: View {
                                 .fixedSize(horizontal: false, vertical: true).padding(.top, 16)
                         }
                         Text(book.finished.map { "\(book.countText), beendet am \(DateText.long($0))" } ?? book.countText)
-                            .font(Theme.body(15)).foregroundStyle(Theme.muted).padding(.top, 20)
+                            .font(Theme.body(15)).foregroundStyle(Theme.muted).padding(.top, 14)
+                        ChapterList(book: book, selected: chapter, onPick: open).padding(.top, 26)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(EdgeInsets(top: 40, leading: 38, bottom: 30, trailing: 44))
                 }
                 .scrollIndicators(.never)
             } right: {
-                RuledPage { focus += 1 } content: {
-                    ForEach(book.sortedNotes) { row($0) }
-                    PageWriter(key: book.id, text: draft, placeholder: "Hier weiterschreiben …", isQuote: draftQuote(book.id), focus: focus) { save() } margin: {
-                        PageNumberField(page: draftPage(book.id))
-                    }
+                ZStack {
+                    page(chapter)
+                        .id(chapter)
+                        .transition(reduceMotion ? .opacity : .push(from: edge))
                 }
+                .clipped()
             }
         }
         .padding(EdgeInsets(top: 24, leading: 32, bottom: 32, trailing: 32))
         .onAppear {
             if app.wantsWriting {
                 app.wantsWriting = false
+                if let last = book.notes.last?.chapter, !last.isEmpty { app.openChapter[book.id] = last }
                 focus += 1
             }
         }
@@ -95,6 +114,58 @@ struct BookPage: View {
             }
             Button("Abbrechen", role: .cancel) {}.keyboardShortcut(.defaultAction)
         }
+    }
+
+    private var pager: some View {
+        let pages = book.chapterPages
+        let index = pages.firstIndex(of: chapter) ?? 0
+        return HStack(spacing: 6) {
+            RoundButton(symbol: "arrow.left", label: "Voriges Kapitel", isEnabled: index > 0) { open(pages[index - 1]) }
+                .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+            Text(title(chapter)).font(Theme.body(15, 600)).lineLimit(1).frame(width: 190)
+            RoundButton(symbol: "arrow.right", label: "Nächstes Kapitel", isEnabled: index < pages.count - 1) { open(pages[index + 1]) }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+        }
+    }
+
+    private func title(_ chapter: String?) -> String {
+        guard let chapter else { return "Alle Notizen" }
+        return chapter.isEmpty ? "Ohne Kapitel" : chapter
+    }
+
+    private func page(_ chapter: String?) -> some View {
+        RuledPage { focus += 1 } content: {
+            if book.allChapters.isEmpty {
+                ForEach(book.sortedNotes) { row($0) }
+            } else if let chapter {
+                heading(chapter)
+                ForEach(book.sortedNotes.filter { $0.chapter == chapter }) { row($0) }
+            } else {
+                ForEach(book.chapterPages.compactMap { $0 }, id: \.self) { name in
+                    let notes = book.sortedNotes.filter { $0.chapter == name }
+                    if !notes.isEmpty {
+                        heading(name)
+                        ForEach(notes) { row($0) }
+                    }
+                }
+            }
+            PageWriter(key: book.id, text: draft, placeholder: placeholder(chapter), isQuote: draftQuote(book.id), focus: focus) { save() } margin: {
+                PageNumberField(page: draftPage(book.id))
+            }
+        }
+    }
+
+    private func placeholder(_ chapter: String?) -> String {
+        guard let chapter, !chapter.isEmpty else { return "Hier weiterschreiben …" }
+        return "Notiz zu „\(chapter)“ …"
+    }
+
+    private func heading(_ chapter: String) -> some View {
+        Text(title(chapter))
+            .font(Theme.display(22)).lineLimit(1)
+            .frame(height: PageText.line * 2, alignment: .topLeading)
+            .padding(.leading, RuledPage<EmptyView>.margin)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var status: some View {
@@ -134,6 +205,10 @@ struct BookPage: View {
                 store.editBook(book.id) { book in
                     if let index = book.notes.firstIndex(where: { $0.id == note.id }) { book.notes[index].isQuote.toggle() }
                 }
+            }, chapters: book.allChapters, chapter: note.chapter, onChapter: { name in
+                store.editBook(book.id) { book in
+                    if let index = book.notes.firstIndex(where: { $0.id == note.id }) { book.notes[index].chapter = name }
+                }
             }) {
                 app.editing[book.id] = note.id
                 app.drafts[note.id] = note.text
@@ -158,7 +233,7 @@ struct BookPage: View {
                 book.notes[index].page = page
                 book.notes[index].isQuote = isQuote
             } else {
-                book.notes.append(BookNote(page: page, text: text, isQuote: isQuote))
+                book.notes.append(BookNote(page: page, text: text, isQuote: isQuote, chapter: chapter ?? ""))
             }
         }
         clear(key)

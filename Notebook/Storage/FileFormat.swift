@@ -11,12 +11,14 @@ enum FileFormat {
         head.append("erstellt: \(DateText.file(book.created))")
         if let finished = book.finished { head.append("beendet: \(DateText.file(finished))") }
         if book.rating > 0 { head.append("bewertung: \(book.rating)") }
+        if !book.chapters.isEmpty { head.append("kapitel: \(book.chapters.map(oneLine).joined(separator: " | "))") }
         head += book.extra
         var text = frontmatter(head) + "# \(oneLine(book.title))\n"
         if !book.verdict.isEmpty { text += "\n## Fazit\n\(escape(book.verdict))\n" }
         for note in book.notes {
             let page = note.page.isEmpty ? "" : "Seite \(oneLine(note.page)) | "
-            text += "\n## \(page)\(DateText.file(note.date))\n\(note.isQuote ? quote(note.text) : escape(note.text))\n"
+            let chapter = note.chapter.isEmpty ? "" : "Kapitel: \(oneLine(note.chapter)) | "
+            text += "\n## \(chapter)\(page)\(DateText.file(note.date))\n\(note.isQuote ? quote(note.text) : escape(note.text))\n"
         }
         return text
     }
@@ -35,6 +37,8 @@ enum FileFormat {
             case "autor": book.author = value
             case "status": book.isReading = !value.lowercased().hasPrefix("gelesen")
             case "cover": book.cover = value.isEmpty ? nil : (value as NSString).lastPathComponent
+            case "kapitel":
+                for name in value.components(separatedBy: "|").map(Book.chapterName) where !name.isEmpty && !book.chapters.contains(name) { book.chapters.append(name) }
             case "beendet":
                 if let date = DateText.parse(value) { book.finished = date } else { book.extra.append(line) }
             case "bewertung":
@@ -202,6 +206,12 @@ enum FileFormat {
 
     private static func heading(_ text: String, created: Date) -> BookNote {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.hasPrefix("Kapitel: ") {
+            let parts = trimmed.dropFirst(9).split(separator: "|", maxSplits: 1)
+            var note = parts.count > 1 ? heading(String(parts[1]), created: created) : BookNote(date: created, text: "")
+            note.chapter = Book.chapterName(parts.first.map(String.init) ?? "")
+            return note
+        }
         let pattern = #/^(?:(?:Seite|S\.)\s*(.+?)\s*(?:\||$)\s*)?(\d{1,2}\.\d{1,2}\.\d{4})?$/#
         if !trimmed.isEmpty, let match = trimmed.wholeMatch(of: pattern) {
             let date = match.output.2.flatMap { DateText.parse(String($0)) }

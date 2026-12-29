@@ -6,12 +6,14 @@ struct BookNote: Identifiable, Equatable, Sendable {
     var date: Date = .now
     var text: String
     var isQuote = false
+    var chapter = ""
 
     var pageLabel: String { page.isEmpty ? "" : "S. \(page)" }
+    var placeLabel: String { [chapter, pageLabel].filter { !$0.isEmpty }.joined(separator: ", ") }
     var pageNumber: Int { Int(page.prefix { $0.isNumber }) ?? Int.max }
 
     func sameContent(as other: BookNote) -> Bool {
-        page == other.page && text == other.text && isQuote == other.isQuote && DateText.file(date) == DateText.file(other.date)
+        page == other.page && text == other.text && isQuote == other.isQuote && chapter == other.chapter && DateText.file(date) == DateText.file(other.date)
     }
 }
 
@@ -26,6 +28,7 @@ struct Book: Identifiable, Equatable, Sendable {
     var verdict = ""
     var rating = 0
     var finished: Date?
+    var chapters: [String] = []
     var extra: [String] = []
 
     var countText: String { notes.count == 1 ? "1 Notiz" : "\(notes.count) Notizen" }
@@ -36,8 +39,47 @@ struct Book: Identifiable, Equatable, Sendable {
         }.map(\.element)
     }
 
+    var allChapters: [String] {
+        notes.reduce(into: chapters) { list, note in
+            if !note.chapter.isEmpty, !list.contains(note.chapter) { list.append(note.chapter) }
+        }
+    }
+
+    var chapterPages: [String?] {
+        let all = allChapters
+        guard !all.isEmpty else { return [nil] }
+        return [nil] + all + (notes.contains { $0.chapter.isEmpty } ? [""] : [])
+    }
+
+    static func chapterName(_ text: String) -> String {
+        text.replacingOccurrences(of: "|", with: " ").components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+    }
+
+    mutating func addChapter(_ name: String) {
+        chapters = allChapters
+        if !chapters.contains(name) { chapters.append(name) }
+    }
+
+    mutating func renameChapter(_ old: String, to new: String) {
+        let list = allChapters
+        chapters = list.contains(new) ? list.filter { $0 != old } : list.map { $0 == old ? new : $0 }
+        for index in notes.indices where notes[index].chapter == old { notes[index].chapter = new }
+    }
+
+    mutating func removeChapter(_ name: String) {
+        chapters = allChapters.filter { $0 != name }
+        for index in notes.indices where notes[index].chapter == name { notes[index].chapter = "" }
+    }
+
+    mutating func moveChapter(_ name: String, by step: Int) {
+        var list = allChapters
+        guard let index = list.firstIndex(of: name), list.indices.contains(index + step) else { return }
+        list.swapAt(index, index + step)
+        chapters = list
+    }
+
     func matches(_ query: String) -> Bool {
-        query.isEmpty || ([title, author, verdict] + notes.map(\.text)).contains { $0.localizedStandardContains(query) }
+        query.isEmpty || ([title, author, verdict] + allChapters + notes.map(\.text)).contains { $0.localizedStandardContains(query) }
     }
 }
 
