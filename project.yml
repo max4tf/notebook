@@ -24,6 +24,8 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSApplicationCategoryType: public.app-category.productivity
+        NSMicrophoneUsageDescription: Notebook nimmt dein Diktat auf und macht daraus Text. Die Aufnahme bleibt auf deinem Mac und wird danach gelöscht.
+        NSSpeechRecognitionUsageDescription: Notebook macht aus deinem Diktat Text, direkt auf deinem Mac.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.elou.notebook

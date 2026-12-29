@@ -18,6 +18,10 @@ struct BookPage: View {
         Binding(get: { app.draftPages[id] ?? "" }, set: { app.draftPages[id] = $0 })
     }
 
+    private func draftQuote(_ id: UUID) -> Binding<Bool> {
+        Binding(get: { app.draftQuotes[id] ?? false }, set: { app.draftQuotes[id] = $0 })
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
@@ -26,6 +30,7 @@ struct BookPage: View {
                 Spacer()
                 status
                 Menu {
+                    if !book.isReading { Button("Fazit bearbeiten …") { app.finishing = book } }
                     Button("Titel und Autor bearbeiten …") { app.editor = BookEditorTarget(book: book) }
                     Button("Cover ändern …") {
                         if let data = AppModel.chooseImage() { store.setCover(data, for: book.id) }
@@ -55,7 +60,13 @@ struct BookPage: View {
                             .padding(.bottom, 28)
                         Text(book.title).font(Theme.display(27)).lineSpacing(-2).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         if !book.author.isEmpty { Text(book.author).font(Theme.body(16)).foregroundStyle(Theme.muted).padding(.top, 8) }
-                        Text(book.countText).font(Theme.body(15)).foregroundStyle(Theme.muted).padding(.top, 20)
+                        if book.rating > 0 { Stars(rating: book.rating, size: 17).padding(.top, 16) }
+                        if !book.verdict.isEmpty {
+                            Text(book.verdict).font(Theme.body(17)).lineSpacing(5).textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true).padding(.top, 16)
+                        }
+                        Text(book.finished.map { "\(book.countText), beendet am \(DateText.long($0))" } ?? book.countText)
+                            .font(Theme.body(15)).foregroundStyle(Theme.muted).padding(.top, 20)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(EdgeInsets(top: 40, leading: 38, bottom: 30, trailing: 44))
@@ -64,7 +75,7 @@ struct BookPage: View {
             } right: {
                 RuledPage { focus += 1 } content: {
                     ForEach(book.sortedNotes) { row($0) }
-                    PageWriter(text: draft, placeholder: "Hier weiterschreiben …", focus: focus) { save() } margin: {
+                    PageWriter(key: book.id, text: draft, placeholder: "Hier weiterschreiben …", isQuote: draftQuote(book.id), focus: focus) { save() } margin: {
                         PageNumberField(page: draftPage(book.id))
                     }
                 }
@@ -87,7 +98,14 @@ struct BookPage: View {
     }
 
     private var status: some View {
-        Button { store.editBook(book.id) { $0.isReading.toggle() } } label: {
+        Button {
+            let isDone = book.isReading
+            store.editBook(book.id) {
+                $0.isReading = !isDone
+                $0.finished = isDone ? .now : nil
+            }
+            if isDone { app.finishing = store.book(book.id) }
+        } label: {
             HStack(spacing: 8) {
                 if !book.isReading { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent) }
                 Text(book.isReading ? "Als gelesen markieren" : "Gelesen")
@@ -106,16 +124,21 @@ struct BookPage: View {
     @ViewBuilder private func row(_ note: BookNote) -> some View {
         if editing == note.id {
             PageWriter(
-                text: Binding(get: { app.drafts[note.id] ?? note.text }, set: { app.drafts[note.id] = $0 }),
-                focus: editFocus, onCancel: { clear(note.id) }, onSave: { save(note.id) }
+                key: note.id, text: Binding(get: { app.drafts[note.id] ?? note.text }, set: { app.drafts[note.id] = $0 }),
+                isQuote: draftQuote(note.id), focus: editFocus, onCancel: { clear(note.id) }, onSave: { save(note.id) }
             ) {
                 PageNumberField(page: draftPage(note.id))
             }
         } else {
-            PageEntry(label: note.pageLabel, text: note.text, detail: DateText.long(note.date)) {
+            PageEntry(label: note.pageLabel, text: note.text, detail: DateText.long(note.date), isQuote: note.isQuote, onQuote: {
+                store.editBook(book.id) { book in
+                    if let index = book.notes.firstIndex(where: { $0.id == note.id }) { book.notes[index].isQuote.toggle() }
+                }
+            }) {
                 app.editing[book.id] = note.id
                 app.drafts[note.id] = note.text
                 app.draftPages[note.id] = note.page
+                app.draftQuotes[note.id] = note.isQuote
                 editFocus += 1
             } onDelete: {
                 deleting = note
@@ -128,12 +151,14 @@ struct BookPage: View {
         let text = (app.drafts[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         let page = (app.draftPages[key] ?? "").replacingOccurrences(of: "|", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        let isQuote = app.draftQuotes[key] ?? false
         store.editBook(book.id) { book in
             if let id, let index = book.notes.firstIndex(where: { $0.id == id }) {
                 book.notes[index].text = text
                 book.notes[index].page = page
+                book.notes[index].isQuote = isQuote
             } else {
-                book.notes.append(BookNote(page: page, text: text))
+                book.notes.append(BookNote(page: page, text: text, isQuote: isQuote))
             }
         }
         clear(key)
@@ -144,6 +169,7 @@ struct BookPage: View {
         if editing == key { app.editing[book.id] = nil }
         app.drafts[key] = nil
         app.draftPages[key] = nil
+        app.draftQuotes[key] = nil
     }
 }
 

@@ -30,8 +30,13 @@ struct RootView: View {
         .font(Theme.body())
         .foregroundStyle(Theme.ink)
         .tint(Theme.accent)
-        .onChange(of: lock.isLocked) { if lock.isLocked { app.editor = nil } }
+        .onChange(of: lock.isLocked) { 
+            guard lock.isLocked else { return }
+            app.editor = nil
+            app.finishing = nil
+        }
         .sheet(item: $app.editor) { BookEditor(book: $0.book) }
+        .sheet(item: $app.finishing) { VerdictEditor(book: $0) }
         .alert("Das hat nicht geklappt", isPresented: Binding(get: { store.errorText != nil }, set: { if !$0 { store.errorText = nil } })) {
             Button("OK") {}
         } message: {
@@ -46,6 +51,7 @@ struct RootView: View {
 
     @ViewBuilder private var page: some View {
         switch app.section {
+        case .quotes: QuotesPage()
         case .notes: NotesPage()
         case .todos: TodosPage()
         case .settings: SettingsPage()
@@ -69,6 +75,7 @@ struct Rail: View {
                 app.query = ""
                 app.section = .books
             }
+            item("Zitate", "quote.opening", isOn: app.section == .quotes) { app.section = .quotes }
             item("Notizen", "calendar", isOn: app.section == .notes) {
                 app.openDay = nil
                 app.section = .notes

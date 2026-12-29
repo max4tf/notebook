@@ -20,6 +20,9 @@ enum Main {
         Theme.registerFonts()
         let arguments = CommandLine.arguments
         if arguments.contains("--selftest") { SelfTest.run() }
+        if let index = arguments.firstIndex(of: "--transcribe"), arguments.indices.contains(index + 1) {
+            SelfTest.transcribe(URL(fileURLWithPath: arguments[index + 1]))
+        }
         if let index = arguments.firstIndex(of: "--screenshots"), arguments.indices.contains(index + 1) {
             Screenshots.run(to: URL(fileURLWithPath: arguments[index + 1], isDirectory: true))
         }

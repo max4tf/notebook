@@ -215,8 +215,10 @@ private struct TodoEditor: View {
     let staysOpen: Bool
     let onSave: (String, Date?) -> Void
     let onCancel: () -> Void
+    @Environment(AppModel.self) private var app
     @FocusState private var isFocused: Bool
     @State private var isPickingDay = false
+    @State private var key = UUID()
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -253,11 +255,13 @@ private struct TodoEditor: View {
                 .padding(18)
                 .background(Theme.card)
             }
-            HStack(spacing: 4) {
+            Dictated(key: key, isCompact: true) { spoken in
+                let line = Dictation.join(text, spoken).replacingOccurrences(of: "\n", with: " ")
+                text = line.hasSuffix(".") ? String(line.dropLast()) : line
+            } content: {
                 Button(saveTitle, action: save).buttonStyle(FilledButton(height: 36)).disabled(trimmed.isEmpty)
                 Button("Abbrechen", action: onCancel).buttonStyle(TextButton(height: 36))
             }
-            .fixedSize()
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -267,7 +271,7 @@ private struct TodoEditor: View {
     }
 
     private func save() {
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty, app.dictation.target != key else { return }
         onSave(trimmed, due)
         if staysOpen {
             text = ""

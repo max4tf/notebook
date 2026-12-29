@@ -3,7 +3,7 @@ import Observation
 import UniformTypeIdentifiers
 
 enum Section: Hashable {
-    case books, notes, todos, settings
+    case books, quotes, notes, todos, settings
 }
 
 struct BookEditorTarget: Identifiable {
@@ -32,6 +32,9 @@ final class AppModel {
     var editing: [UUID: UUID] = [:]
     var drafts: [UUID: String] = [:]
     var draftPages: [UUID: String] = [:]
+    var draftQuotes: [UUID: Bool] = [:]
+    var finishing: Book?
+    let dictation = Dictation()
     enum Appearance: String, CaseIterable {
         case system, light, dark
 

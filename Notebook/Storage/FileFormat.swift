@@ -9,11 +9,14 @@ enum FileFormat {
         ]
         if let cover = book.cover { head.append("cover: \(cover)") }
         head.append("erstellt: \(DateText.file(book.created))")
+        if let finished = book.finished { head.append("beendet: \(DateText.file(finished))") }
+        if book.rating > 0 { head.append("bewertung: \(book.rating)") }
         head += book.extra
         var text = frontmatter(head) + "# \(oneLine(book.title))\n"
+        if !book.verdict.isEmpty { text += "\n## Fazit\n\(escape(book.verdict))\n" }
         for note in book.notes {
             let page = note.page.isEmpty ? "" : "Seite \(oneLine(note.page)) | "
-            text += "\n## \(page)\(DateText.file(note.date))\n\(escape(note.text))\n"
+            text += "\n## \(page)\(DateText.file(note.date))\n\(note.isQuote ? quote(note.text) : escape(note.text))\n"
         }
         return text
     }
@@ -32,22 +35,32 @@ enum FileFormat {
             case "autor": book.author = value
             case "status": book.isReading = !value.lowercased().hasPrefix("gelesen")
             case "cover": book.cover = value.isEmpty ? nil : (value as NSString).lastPathComponent
+            case "beendet":
+                if let date = DateText.parse(value) { book.finished = date } else { book.extra.append(line) }
+            case "bewertung":
+                if let rating = Int(value), (0...5).contains(rating) { book.rating = rating } else { book.extra.append(line) }
             case "erstellt": book.created = DateText.parse(value) ?? book.created
             default: book.extra.append(line)
             }
         }
         var titleFound = false
         var current: BookNote?
+        var isVerdict = false
         var lines: [String] = []
 
         func close() {
-            let text = unescape(lines)
+            let quoted = unquote(lines)
+            let text = quoted ?? unescape(lines)
             lines = []
-            if var note = current {
+            if isVerdict {
+                book.verdict = text
+                isVerdict = false
+            } else if var note = current {
+                note.isQuote = quoted != nil && note.text.isEmpty
                 note.text = note.text.isEmpty ? text : (text.isEmpty ? note.text : note.text + "\n" + text)
                 book.notes.append(note)
             } else if !text.isEmpty {
-                book.notes.append(BookNote(date: book.created, text: text))
+                book.notes.append(BookNote(date: book.created, text: text, isQuote: quoted != nil))
             }
             current = nil
         }
@@ -59,7 +72,11 @@ enum FileFormat {
                 titleFound = true
             } else if line.hasPrefix("## ") {
                 close()
-                current = heading(String(line.dropFirst(3)), created: book.created)
+                if line.dropFirst(3).trimmingCharacters(in: .whitespaces) == "Fazit", book.verdict.isEmpty {
+                    isVerdict = true
+                } else {
+                    current = heading(String(line.dropFirst(3)), created: book.created)
+                }
             } else {
                 lines.append(line)
             }
@@ -214,15 +231,29 @@ enum FileFormat {
         text.components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces)
     }
 
+    private static func quote(_ text: String) -> String {
+        text.components(separatedBy: "\n").map { $0.isEmpty ? ">" : "> " + $0 }.joined(separator: "\n")
+    }
+
+    private static func unquote(_ lines: [String]) -> String? {
+        let blank: (String) -> Bool = { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let content = lines.drop(while: blank).reversed().drop(while: blank).reversed()
+        guard !content.isEmpty, content.allSatisfy({ $0.hasPrefix(">") }) else { return nil }
+        let text = content.map { String($0.dropFirst($0.hasPrefix("> ") ? 2 : 1)) }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
+    private static func isMarked(_ line: Substring) -> Bool { line.hasPrefix("#") || line.hasPrefix(">") }
+
     private static func escape(_ text: String) -> String {
         text.components(separatedBy: "\n").map { line in
-            line.drop { $0 == "\\" }.hasPrefix("#") ? "\\" + line : line
+            isMarked(line.drop { $0 == "\\" }) ? "\\" + line : line
         }.joined(separator: "\n")
     }
 
     private static func unescape(_ lines: [String]) -> String {
         lines.map { line in
-            line.hasPrefix("\\") && line.drop { $0 == "\\" }.hasPrefix("#") ? String(line.dropFirst()) : line
+            line.hasPrefix("\\") && isMarked(line.drop { $0 == "\\" }) ? String(line.dropFirst()) : line
         }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

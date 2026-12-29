@@ -15,6 +15,13 @@ enum Merge {
         if mine.author == base.author { result.author = theirs.author }
         if mine.isReading == base.isReading { result.isReading = theirs.isReading }
         if mine.cover == base.cover { result.cover = theirs.cover }
+        if mine.finished == base.finished { result.finished = theirs.finished }
+        if mine.rating == base.rating { result.rating = theirs.rating }
+        if mine.verdict == base.verdict {
+            result.verdict = theirs.verdict
+        } else if theirs.verdict != base.verdict, theirs.verdict != mine.verdict, !theirs.verdict.isEmpty {
+            result.verdict = [mine.verdict, theirs.verdict].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        }
         if mine.extra == base.extra { result.extra = theirs.extra }
         return result
     }

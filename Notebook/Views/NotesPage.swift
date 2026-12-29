@@ -92,7 +92,7 @@ struct NotesPage: View {
         } content: {
             ForEach(store.pad(on: day)?.entries ?? []) { entry($0, on: day) }
             if day == today {
-                PageWriter(text: draft, placeholder: "Hier weiterschreiben …", focus: focus) {
+                PageWriter(key: AppModel.dailyKey, text: draft, placeholder: "Hier weiterschreiben …", focus: focus) {
                     let text = draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !text.isEmpty else { return }
                     store.addEntry(text)
@@ -108,7 +108,7 @@ struct NotesPage: View {
     @ViewBuilder private func entry(_ entry: DayEntry, on day: Date) -> some View {
         if editing == entry.id {
             PageWriter(
-                text: Binding(get: { app.drafts[entry.id] ?? entry.text }, set: { app.drafts[entry.id] = $0 }),
+                key: entry.id, text: Binding(get: { app.drafts[entry.id] ?? entry.text }, set: { app.drafts[entry.id] = $0 }),
                 focus: editFocus, onCancel: { clear(entry.id) }, onSave: {
                     let text = (app.drafts[entry.id] ?? entry.text).trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !text.isEmpty else { return }

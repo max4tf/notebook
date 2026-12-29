@@ -85,6 +85,8 @@ struct PageEntry: View {
     let label: String
     let text: String
     var detail: String?
+    var isQuote = false
+    var onQuote: (() -> Void)?
     let onEdit: () -> Void
     let onDelete: () -> Void
     @State private var isHovered = false
@@ -93,7 +95,7 @@ struct PageEntry: View {
         HStack(alignment: .top, spacing: 0) {
             MarginLabel(text: label)
             VStack(alignment: .leading, spacing: 0) {
-                PageText(text: .constant(text))
+                PageText(text: .constant(text), isQuote: isQuote).quoteBar(isQuote)
                 HStack(spacing: 8) {
                     if let detail { Text(detail).font(Theme.body(14)).foregroundStyle(Theme.muted).frame(maxHeight: .infinity, alignment: .bottom) }
                     Spacer(minLength: 0)
@@ -109,6 +111,11 @@ struct PageEntry: View {
 
     @ViewBuilder private var actions: some View {
         Button("Bearbeiten", action: onEdit)
+        if let onQuote { Button(isQuote ? "Kein Zitat mehr" : "Als Zitat markieren", action: onQuote) }
+        Button("Kopieren") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
         Divider()
         Button("Löschen …", role: .destructive, action: onDelete)
     }
@@ -130,9 +137,11 @@ struct MarginLabel: View {
 }
 
 struct PageWriter<Margin: View>: View {
+    let key: UUID
     @Binding var text: String
     var placeholder = ""
     var saveTitle = "Speichern"
+    var isQuote: Binding<Bool>?
     let focus: Int
     var onCancel: (() -> Void)?
     let onSave: () -> Void
@@ -144,9 +153,10 @@ struct PageWriter<Margin: View>: View {
         HStack(alignment: .top, spacing: 0) {
             margin.frame(width: RuledPage<EmptyView>.margin, height: PageText.line, alignment: .bottomTrailing)
             VStack(alignment: .leading, spacing: 0) {
-                PageText(text: $text, isEditable: true, placeholder: placeholder, focus: focus)
-                if !isEmpty || onCancel != nil {
-                    HStack(spacing: 6) {
+                PageText(text: $text, isEditable: true, placeholder: placeholder, focus: focus, isQuote: isQuote?.wrappedValue ?? false)
+                    .quoteBar(isQuote?.wrappedValue ?? false)
+                Dictated(key: key) { text = Dictation.join(text, $0) } content: {
+                    if !isEmpty || onCancel != nil {
                         Button(saveTitle, action: onSave)
                             .buttonStyle(FilledButton(height: 38))
                             .keyboardShortcut(.return, modifiers: .command)
@@ -154,11 +164,26 @@ struct PageWriter<Margin: View>: View {
                             .disabled(isEmpty)
                         if let onCancel { Button("Abbrechen", action: onCancel).buttonStyle(TextButton(height: 38)) }
                     }
-                    .fixedSize()
-                    .frame(height: PageText.line * 2)
+                    if let isQuote {
+                        Button { isQuote.wrappedValue.toggle() } label: {
+                            Label("Zitat", systemImage: isQuote.wrappedValue ? "checkmark" : "quote.opening")
+                        }
+                        .buttonStyle(SoftButton(height: 38))
+                        .accessibilityAddTraits(isQuote.wrappedValue ? .isSelected : [])
+                    }
                 }
+                .frame(height: PageText.line * 2)
             }
         }
+    }
+}
+
+extension View {
+    func quoteBar(_ isShown: Bool) -> some View {
+        padding(.leading, isShown ? 18 : 0)
+            .overlay(alignment: .leading) {
+                if isShown { Capsule().fill(Theme.band).frame(width: 4).padding(.vertical, 5).accessibilityHidden(true) }
+            }
     }
 }
 

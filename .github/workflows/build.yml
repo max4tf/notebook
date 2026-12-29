@@ -57,6 +57,16 @@ jobs:
       - name: Selbsttest
         run: build/Build/Products/Release/Notebook.app/Contents/MacOS/Notebook --selftest
 
+      - name: Diktat prüfen
+        if: github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          sw_vers
+          say -v '?' | grep de_DE | head -5
+          say -v Anna -o test.wav --data-format=LEI16@16000 "Heute habe ich vierzig Seiten gelesen. Das Kapitel über den Deich war spannend. [[slnc 2500]] Morgen möchte ich das Buch in der Bücherei verlängern, weil ich noch nicht fertig bin."
+          build/Build/Products/Release/Notebook.app/Contents/MacOS/Notebook --transcribe "$PWD/test.wav" 2>&1 | sed 's/^/DIKTAT /'
+
       - name: Ansichten prüfen
         if: github.event_name == 'workflow_dispatch'
         run: |

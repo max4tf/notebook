@@ -213,9 +213,10 @@ private struct Stage: View {
                 .padding(.top, 26)
             Text(book.author.isEmpty ? status : "\(book.author), \(status)")
                 .font(Theme.body(15)).foregroundStyle(Theme.muted).lineLimit(1).padding(.top, 6)
-            Text(book.notes.last?.text ?? "Noch keine Notiz.")
+            if book.rating > 0 { Stars(rating: book.rating, size: 15).padding(.top, 10) }
+            Text(words ?? "Noch keine Notiz.")
                 .font(Theme.body(16)).lineSpacing(3).lineLimit(3)
-                .foregroundStyle(book.notes.isEmpty ? Theme.muted : Theme.ink)
+                .foregroundStyle(words == nil ? Theme.muted : Theme.ink)
                 .frame(maxWidth: 340)
                 .padding(.top, 12)
             HStack(spacing: 10) {
@@ -242,6 +243,7 @@ private struct Stage: View {
         }
     }
 
+    private var words: String? { !book.isReading && !book.verdict.isEmpty ? book.verdict : book.notes.last?.text }
     private var status: String { book.isReading ? "lese ich gerade" : "gelesen" }
 }
 

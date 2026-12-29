@@ -10,9 +10,54 @@ enum SelfTest {
         if !condition { failures += 1 }
     }
 
+    static func transcribe(_ file: URL) -> Never {
+        Task {
+            if #available(macOS 26.0, *) {
+                do { print("NEU: \(try await Transcriber.modern(file, onDownload: { print("lädt") }) ?? "nicht verfügbar")") } catch { print("NEU Fehler: \(error)") }
+                print("KORREKTUR: \(await Transcriber.corrected("Ich habe heute äh das das Buch gelessen und es war ser gut."))")
+            }
+            do { print("ERGEBNIS: \(try await Transcriber.text(from: file))") } catch { print("ERGEBNIS Fehler: \(error)") }
+            exit(0)
+        }
+        RunLoop.main.run()
+        exit(1)
+    }
+
+    private static func reading() {
+        var book = Book(title: "Momo", isReading: false)
+        book.verdict = "Zeit ist Leben.\n\n## kein Abschnitt\n> kein Zitat"
+        book.rating = 4
+        book.finished = Calendar.current.startOfDay(for: .now)
+        book.notes = [BookNote(page: "61", text: "Erster Satz.\n\n# Zweiter > Satz.", isQuote: true), BookNote(text: "> sieht nur so aus"), BookNote(text: "Normal")]
+        let read = FileFormat.decodeBook(FileFormat.encode(book), fallbackTitle: "").book
+        check(read.verdict == book.verdict && read.rating == 4 && read.finished == book.finished, "Fazit, Bewertung und Datum bleiben gleich")
+        check(read.notes.count == 3 && zip(read.notes, book.notes).allSatisfy { $0.sameContent(as: $1) }, "Zitate bleiben Zitate")
+        check(FileFormat.encode(read) == FileFormat.encode(book), "Datei mit Fazit ist stabil")
+        var mine = book, theirs = book
+        mine.verdict = "Vom Mac"
+        theirs.verdict = "Vom Handy"
+        theirs.rating = 5
+        let merged = Merge.book(mine: mine, base: book, theirs: theirs)
+        check(merged.verdict == "Vom Mac\n\nVom Handy" && merged.rating == 5, "Zwei Fazits: keins geht verloren")
+    }
+
+    private static func dictation() {
+        check(Transcriber.tidy("  das ist   ein Test , oder ") == "Das ist ein Test, oder.", "Diktat wird aufgeräumt")
+        check(Transcriber.isFaithful("Ich habe heute das Buch gelesen, und es war sehr gut.", to: "ich habe heute äh das das buch gelessen und es war sehr gut"), "Korrektur wird übernommen")
+        check(!Transcriber.isFaithful("Die Hauptstadt von Frankreich ist Paris.", to: "Was ist die Hauptstadt von Frankreich und warum mag ich sie so gern"), "Antwort statt Korrektur wird verworfen")
+        let long = String(repeating: "Das ist ein ganz normaler Satz. ", count: 200)
+        check(Transcriber.pieces(long).allSatisfy { $0.count <= 1300 } && Transcriber.pieces(long).joined(separator: " ") == long.trimmingCharacters(in: .whitespaces), "Langes Diktat bleibt vollständig")
+        var spoken = Utterances()
+        for (text, start) in [("Heute", 0.1), ("Heute war ich", 0.1), ("Heute war ich lesen.", 0.1), ("Danach", 6.0), ("Danach war ich müde.", 6.0)] { spoken.add(text, start: start) }
+        check(spoken.text == "Heute war ich lesen. Danach war ich müde.", "Sprechpausen löschen nichts")
+        check(Dictation.join("Schon da.", "Neu.") == "Schon da. Neu." && Dictation.join("", "Neu.") == "Neu.", "Diktat wird angehängt")
+    }
+
     static func run() -> Never {
         Task {
             format()
+            reading()
+            dictation()
             await storage()
             await daily()
             await todos()
@@ -259,7 +304,8 @@ enum Screenshots {
         for (title, author, reading) in titles.reversed() {
             store.put(Book(title: title, author: author, isReading: reading, notes: [
                 BookNote(page: "5", text: "Gregor wacht als Ungeziefer auf und denkt zuerst an den verpassten Zug. Die Arbeit ist ihm wichtiger als sein eigener Körper."),
-                BookNote(page: "23", text: "Grete kümmert sich am Anfang als Einzige um ihn.")
+                BookNote(page: "23", text: "Grete kümmert sich am Anfang als Einzige um ihn."),
+                BookNote(page: "31", text: "Ein Satz, den man sich merken will, weil er so schön schlicht ist und trotzdem alles sagt.", isQuote: true)
             ]))
         }
         if let id = store.books.first?.id { store.setCover(SelfTest.sampleCover(0xD3BCB2, 0x5A1650), for: id) }
@@ -285,6 +331,38 @@ enum Screenshots {
         await shot("4-buecher-klein", size: NSSize(width: 1060, height: 640))
         app.openBook = store.books.first?.id
         await shot("5-buch")
+        let dictation = app.dictation
+        dictation.target = store.books[0].id
+        dictation.phase = .recording
+        dictation.seconds = 14
+        dictation.levels = (0..<Dictation.bars).map { abs(sin(CGFloat($0) * 0.9)) * 0.8 }
+        await shot("a1-diktat")
+        dictation.phase = .writing
+        await shot("a2-diktat-schreibt")
+        dictation.phase = .failed(.microphoneDenied)
+        await shot("a3-diktat-verboten")
+        dictation.discard()
+        app.draftQuotes[store.books[0].id] = true
+        app.drafts[store.books[0].id] = "Dieser Satz wird gerade als Zitat abgeschrieben."
+        await shot("a4-zitat-schreiben")
+        app.draftQuotes = [:]
+        app.section = .quotes
+        await shot("a5-zitate")
+        app.section = .books
+        if let id = store.books.dropFirst(2).first?.id {
+            await shot("a6-fazit", size: NSSize(width: 780, height: 440), view: AnyView(VerdictEditor(book: store.book(id)!)))
+            store.editBook(id) {
+                $0.verdict = "Wissen kann man weitergeben, Weisheit nicht. Der Fluss am Ende ist das stärkste Bild. Würde ich in ein paar Jahren nochmal lesen."
+                $0.rating = 4
+                $0.finished = .now
+            }
+            app.openBook = id
+            await shot("a7-gelesen")
+            app.openBook = nil
+            await shot("a8-start-gelesen")
+            app.litBook = nil
+        }
+        app.openBook = store.books.first?.id
         app.drafts[store.books[0].id] = "Neue Notiz, die gerade entsteht.\nZweite Zeile."
         await shot("5b-schreiben")
         app.drafts = [:]

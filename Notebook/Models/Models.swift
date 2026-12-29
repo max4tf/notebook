@@ -5,12 +5,13 @@ struct BookNote: Identifiable, Equatable, Sendable {
     var page: String = ""
     var date: Date = .now
     var text: String
+    var isQuote = false
 
     var pageLabel: String { page.isEmpty ? "" : "S. \(page)" }
     var pageNumber: Int { Int(page.prefix { $0.isNumber }) ?? Int.max }
 
     func sameContent(as other: BookNote) -> Bool {
-        page == other.page && text == other.text && DateText.file(date) == DateText.file(other.date)
+        page == other.page && text == other.text && isQuote == other.isQuote && DateText.file(date) == DateText.file(other.date)
     }
 }
 
@@ -22,6 +23,9 @@ struct Book: Identifiable, Equatable, Sendable {
     var cover: String?
     var created: Date = .now
     var notes: [BookNote] = []
+    var verdict = ""
+    var rating = 0
+    var finished: Date?
     var extra: [String] = []
 
     var countText: String { notes.count == 1 ? "1 Notiz" : "\(notes.count) Notizen" }
@@ -33,7 +37,7 @@ struct Book: Identifiable, Equatable, Sendable {
     }
 
     func matches(_ query: String) -> Bool {
-        query.isEmpty || ([title, author] + notes.map(\.text)).contains { $0.localizedStandardContains(query) }
+        query.isEmpty || ([title, author, verdict] + notes.map(\.text)).contains { $0.localizedStandardContains(query) }
     }
 }
 
