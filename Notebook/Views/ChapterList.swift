@@ -14,7 +14,7 @@ struct ChapterList: View {
     var body: some View {
         let chapters = book.allChapters
         VStack(alignment: .leading, spacing: 2) {
-            Text("Kapitel").font(Theme.display(18, 600)).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+            Text("Kapitel").font(Theme.display(18, 600)).padding(.bottom, 6).padding(.leading, 10).accessibilityAddTraits(.isHeader)
             if !chapters.isEmpty {
                 row("Alle Notizen", nil, count: book.notes.count)
                 ForEach(chapters, id: \.self) { chapter in

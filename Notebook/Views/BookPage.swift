@@ -141,12 +141,10 @@ struct BookPage: View {
                 heading(chapter)
                 ForEach(book.sortedNotes.filter { $0.chapter == chapter }) { row($0) }
             } else {
-                ForEach(book.chapterPages.compactMap { $0 }, id: \.self) { name in
-                    let notes = book.sortedNotes.filter { $0.chapter == name }
-                    if !notes.isEmpty {
-                        heading(name)
-                        ForEach(notes) { row($0) }
-                    }
+                let used = book.chapterPages.compactMap { $0 }.filter { name in book.notes.contains { $0.chapter == name } }
+                ForEach(used, id: \.self) { name in
+                    heading(name, isFirst: name == used.first)
+                    ForEach(book.sortedNotes.filter { $0.chapter == name }) { row($0) }
                 }
             }
             PageWriter(key: book.id, text: draft, placeholder: placeholder(chapter), isQuote: draftQuote(book.id), focus: focus) { save() } margin: {
@@ -160,10 +158,10 @@ struct BookPage: View {
         return "Notiz zu „\(chapter)“ …"
     }
 
-    private func heading(_ chapter: String) -> some View {
+    private func heading(_ chapter: String, isFirst: Bool = true) -> some View {
         Text(title(chapter))
             .font(Theme.display(22)).lineLimit(1)
-            .frame(height: PageText.line * 2, alignment: .topLeading)
+            .frame(height: PageText.line * (isFirst ? 1 : 2), alignment: .bottomLeading)
             .padding(.leading, RuledPage<EmptyView>.margin)
             .accessibilityAddTraits(.isHeader)
     }
