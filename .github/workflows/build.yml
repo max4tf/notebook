@@ -26,7 +26,11 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Xcode auswählen
-        run: sudo xcode-select -s /Applications/Xcode_16.4.app || true
+        run: |
+          if [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 26 ]; then
+            sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
+          fi
+          xcodebuild -version
 
       - name: Spracherkennung laden
         run: |
