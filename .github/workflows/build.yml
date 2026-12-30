@@ -21,12 +21,20 @@ concurrency:
 jobs:
   build:
     runs-on: ${{ inputs.runner || fromJSON('["", "macos-latest", "macos-26-intel", "macos-26", "macos-latest", "macos-26-intel", "macos-26", "macos-latest", "macos-26-intel"]')[github.run_attempt] }}
-    timeout-minutes: 30
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
 
       - name: Xcode auswählen
         run: sudo xcode-select -s /Applications/Xcode_16.4.app || true
+
+      - name: Spracherkennung laden
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/whisper.zip" https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.0/whisper-v1.9.0-xcframework.zip
+          echo "fd6af2471980094eadf8a19d4241ab89cd64c6110bfb75793cdcc68cb2ccf467  $RUNNER_TEMP/whisper.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/whisper.zip" -d "$RUNNER_TEMP/whisper"
+          mkdir -p Vendor
+          cp -R "$RUNNER_TEMP/whisper/build-apple/whisper.xcframework" Vendor/
 
       - name: Projekt erzeugen
         run: |
@@ -60,12 +68,24 @@ jobs:
       - name: Diktat prüfen
         if: github.event_name == 'workflow_dispatch'
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 45
+        env:
+          NOTEBOOK_CPU: "1"
+          NOTEBOOK_HINT: "Notiz zum Buch „Der Schimmelreiter“ von Theodor Storm. Hauke Haien, Elke Volkerts, Tede Volkerts."
         run: |
-          sw_vers
-          say -v '?' | grep de_DE | head -5
-          say -v Anna -o test.wav --data-format=LEI16@16000 "Heute habe ich vierzig Seiten gelesen. Das Kapitel über den Deich war spannend. [[slnc 2500]] Morgen möchte ich das Buch in der Bücherei verlängern, weil ich noch nicht fertig bin."
-          build/Build/Products/Release/Notebook.app/Contents/MacOS/Notebook --transcribe "$PWD/test.wav" 2>&1 | sed 's/^/DIKTAT /'
+          APP=build/Build/Products/Release/Notebook.app/Contents/MacOS/Notebook
+          python3 .github/undeutlich.py
+          for m in large-v3-turbo-q5_0 large-v3-q5_0; do
+            curl -fsSL --retry 3 -o $m.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-$m.bin
+            echo "DIKTAT $(shasum -a 256 $m.bin) $(stat -f %z $m.bin)"
+          done
+          for f in klar leise genuschelt schlimm; do
+            echo "DIKTAT == $f"
+            "$APP" --transcribe "$PWD/$f.wav" 2>&1 | grep NEU: | sed 's/^/DIKTAT /'
+            for m in large-v3-turbo-q5_0 large-v3-q5_0; do
+              NOTEBOOK_MODEL="$PWD/$m.bin" "$APP" --transcribe "$PWD/$f.wav" 2>&1 | tail -4 | sed "s/^/DIKTAT $m /"
+            done
+          done
 
       - name: Ansichten prüfen
         if: github.event_name == 'workflow_dispatch'

@@ -12,6 +12,18 @@ enum SelfTest {
 
     static func transcribe(_ file: URL) -> Never {
         Task {
+            let environment = ProcessInfo.processInfo.environment
+            if let path = environment["NOTEBOOK_MODEL"] {
+                do {
+                    guard let samples = Loudness.raised(try Loudness.samples(from: file)) else { print("STILLE"); exit(0) }
+                    for hint in ["", environment["NOTEBOOK_HINT"] ?? ""] {
+                        let start = Date.now
+                        let text = try await Whisper.shared.text(samples, model: URL(fileURLWithPath: path), hint: hint)
+                        print("WHISPER \(hint.isEmpty ? "ohne" : "mit ") \(Int(Date.now.timeIntervalSince(start)))s: \(text)")
+                    }
+                } catch { print("WHISPER Fehler: \(error)") }
+                exit(0)
+            }
             if #available(macOS 26.0, *) {
                 do { print("NEU: \(try await Transcriber.modern(file, onDownload: { print("lädt") }) ?? "nicht verfügbar")") } catch { print("NEU Fehler: \(error)") }
                 print("KORREKTUR: \(await Transcriber.corrected("Ich habe heute äh das das Buch gelessen und es war ser gut."))")

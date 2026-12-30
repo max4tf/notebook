@@ -7,3 +7,4 @@ DerivedData/
 *.xcworkspace/
 xcuserdata/
 Notebook/Info.plist
+Vendor/
