@@ -34,7 +34,20 @@ enum DictationProblem: Error, Equatable {
 enum Transcriber {
     static let locale = Locale(identifier: "de-DE")
 
-    static func text(from file: URL, onDownload: @escaping @Sendable () -> Void = {}) async throws -> String {
+    static func text(from recording: URL, model: URL? = nil, hint: String = "", onDownload: @escaping @Sendable () -> Void = {}) async throws -> String {
+        guard let samples = Loudness.raised(try Loudness.samples(from: recording)) else { throw DictationProblem.nothingHeard }
+        if let model {
+            do {
+                let text = tidy(try await Whisper.shared.text(samples, model: model, hint: hint))
+                guard !text.isEmpty else { throw DictationProblem.nothingHeard }
+                return text
+            } catch let error where error is CancellationError || error is DictationProblem {
+                throw error
+            } catch {}
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("diktat-laut-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Loudness.write(samples, to: file)
         var raw: String?
         if #available(macOS 26.0, *) { raw = try? await modern(file, onDownload: onDownload) }
         if raw == nil { raw = try await classic(file) }

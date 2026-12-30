@@ -50,6 +50,21 @@ struct SettingsPage: View {
                     }
                 }
                 section {
+                    HStack(spacing: 16) {
+                        status("Diktat", speechDetail, "mic")
+                        Spacer()
+                        switch app.dictation.model.state {
+                        case .missing, .failed:
+                            Button("Laden") { app.dictation.model.start(onAnyNetwork: true) }.buttonStyle(OutlineButton()).fixedSize()
+                        case .loading(let part):
+                            ProgressView(value: part).frame(width: 120).accessibilityLabel("Fortschritt")
+                        default: EmptyView()
+                        }
+                    }
+                    Text("Versteht auch leises und undeutliches Sprechen. Alles bleibt auf deinem Mac, die Aufnahme wird danach gelöscht.")
+                        .lineSpacing(3).foregroundStyle(Theme.muted)
+                }
+                section {
                     Text("Aussehen").font(Theme.display(22))
                     Picker("Aussehen", selection: $app.appearance) {
                         ForEach(AppModel.Appearance.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -95,6 +110,16 @@ struct SettingsPage: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var speechDetail: String {
+        switch app.dictation.model.state {
+        case .missing: "Genauere Erkennung noch nicht geladen, \(SpeechModel.sizeText)"
+        case .loading(let part): "Lädt \(SpeechModel.sizeText), \(Int(part * 100)) %"
+        case .checking: "Wird geprüft"
+        case .ready: "Genaue Erkennung ist bereit"
+        case .failed(let reason): "Nicht geladen: \(reason)"
+        }
     }
 
     private var isInCloud: Bool { store.folder?.isInCloud == true }

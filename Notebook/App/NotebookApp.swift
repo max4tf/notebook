@@ -59,6 +59,7 @@ struct NotebookApp: App {
                     lock.becameActive()
                     await store.openSavedFolder()
                     updater.startAutomaticChecks()
+                    app.dictation.model.start()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     Task { await store.reload(force: false) }

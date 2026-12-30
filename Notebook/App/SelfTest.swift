@@ -68,6 +68,17 @@ enum SelfTest {
         check(Transcriber.tidy("  das ist   ein Test , oder ") == "Das ist ein Test, oder.", "Diktat wird aufgeräumt")
         check(Transcriber.isFaithful("Ich habe heute das Buch gelesen, und es war sehr gut.", to: "ich habe heute äh das das buch gelessen und es war sehr gut"), "Korrektur wird übernommen")
         check(!Transcriber.isFaithful("Die Hauptstadt von Frankreich ist Paris.", to: "Was ist die Hauptstadt von Frankreich und warum mag ich sie so gern"), "Antwort statt Korrektur wird verworfen")
+        let tone = (0..<32000).map { $0 % 16000 < 9000 ? Float(sin(Double($0) * 0.12)) : 0 }
+        let quiet = Loudness.raised(tone.map { $0 * 0.002 }) ?? []
+        let loud = Loudness.raised(tone.map { $0 * 0.5 }) ?? []
+        check((quiet.max() ?? 0) > 0.1 && abs((quiet.max() ?? 0) - (loud.max() ?? 0)) < 0.02 && (loud.max() ?? 0) <= 1, "Leises Sprechen wird angehoben")
+        check(Loudness.raised([Float](repeating: 0, count: 16000)) == nil, "Stille bleibt Stille")
+        let sound = FileManager.default.temporaryDirectory.appendingPathComponent("test-\(UUID().uuidString).wav")
+        try? Loudness.write(loud, to: sound)
+        check(abs(((try? Loudness.samples(from: sound))?.count ?? 0) - loud.count) < 200, "Aufnahme wird vollständig gelesen")
+        try? FileManager.default.removeItem(at: sound)
+        check(Whisper.withoutInventions([" Guter Satz.", " Untertitel der Amara.org-Community"]) == [" Guter Satz."], "Erfundene Untertitel fallen weg")
+        check(Book(title: "Momo", author: "Ende").hint("Kapitel 2") == "Notiz zum Buch „Momo“ von Ende. Kapitel: Kapitel 2.", "Diktat kennt Buch und Kapitel")
         let long = String(repeating: "Das ist ein ganz normaler Satz. ", count: 200)
         check(Transcriber.pieces(long).allSatisfy { $0.count <= 1300 } && Transcriber.pieces(long).joined(separator: " ") == long.trimmingCharacters(in: .whitespaces), "Langes Diktat bleibt vollständig")
         var spoken = Utterances()

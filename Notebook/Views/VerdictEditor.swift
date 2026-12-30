@@ -58,7 +58,7 @@ struct VerdictEditor: View {
                 .onTapGesture { focus += 1 }
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.field))
                 HStack {
-                    Dictated(key: key) { spoken in
+                    Dictated(key: key, hint: book.hint()) { spoken in
                         text = Dictation.join(text, spoken)
                         save()
                     } content: {}

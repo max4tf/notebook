@@ -154,6 +154,7 @@ struct PageWriter<Margin: View>: View {
     var placeholder = ""
     var saveTitle = "Speichern"
     var isQuote: Binding<Bool>?
+    var hint = ""
     let focus: Int
     var onCancel: (() -> Void)?
     let onSave: () -> Void
@@ -167,7 +168,7 @@ struct PageWriter<Margin: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 PageText(text: $text, isEditable: true, placeholder: placeholder, focus: focus, isQuote: isQuote?.wrappedValue ?? false)
                     .quoteBar(isQuote?.wrappedValue ?? false)
-                Dictated(key: key) { text = Dictation.join(text, $0) } content: {
+                Dictated(key: key, hint: hint) { text = Dictation.join(text, $0) } content: {
                     if !isEmpty || onCancel != nil {
                         Button(saveTitle, action: onSave)
                             .buttonStyle(FilledButton(height: 38))

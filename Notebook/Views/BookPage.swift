@@ -147,7 +147,7 @@ struct BookPage: View {
                     ForEach(book.sortedNotes.filter { $0.chapter == name }) { row($0) }
                 }
             }
-            PageWriter(key: book.id, text: draft, placeholder: placeholder(chapter), isQuote: draftQuote(book.id), focus: focus) { save() } margin: {
+            PageWriter(key: book.id, text: draft, placeholder: placeholder(chapter), isQuote: draftQuote(book.id), hint: book.hint(chapter ?? ""), focus: focus) { save() } margin: {
                 PageNumberField(page: draftPage(book.id))
             }
         }
@@ -194,7 +194,7 @@ struct BookPage: View {
         if editing == note.id {
             PageWriter(
                 key: note.id, text: Binding(get: { app.drafts[note.id] ?? note.text }, set: { app.drafts[note.id] = $0 }),
-                isQuote: draftQuote(note.id), focus: editFocus, onCancel: { clear(note.id) }, onSave: { save(note.id) }
+                isQuote: draftQuote(note.id), hint: book.hint(note.chapter), focus: editFocus, onCancel: { clear(note.id) }, onSave: { save(note.id) }
             ) {
                 PageNumberField(page: draftPage(note.id))
             }

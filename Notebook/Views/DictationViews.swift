@@ -3,6 +3,7 @@ import SwiftUI
 
 struct Dictated<Content: View>: View {
     let key: UUID
+    var hint = ""
     var isCompact = false
     let onText: (String) -> Void
     @ViewBuilder let content: Content
@@ -16,7 +17,7 @@ struct Dictated<Content: View>: View {
             } else {
                 HStack(spacing: 6) {
                     content
-                    Button { dictation.start(key, onText: onText) } label: {
+                    Button { dictation.start(key, hint: hint, onText: onText) } label: {
                         if isCompact { Image(systemName: "mic.fill") } else { Label("Diktieren", systemImage: "mic.fill") }
                     }
                     .buttonStyle(SoftButton(height: isCompact ? 36 : 38))
@@ -24,6 +25,9 @@ struct Dictated<Content: View>: View {
                     .disabled(dictation.isBusy)
                     .help("Diktieren (⌘ D)")
                     .accessibilityLabel("Diktieren")
+                    if !isCompact, let progress = dictation.model.progressText {
+                        Text("Genauere Erkennung lädt: \(progress)").font(Theme.body(14)).foregroundStyle(Theme.muted).padding(.leading, 4)
+                    }
                 }
                 .fixedSize()
             }

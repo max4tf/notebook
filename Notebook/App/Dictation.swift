@@ -15,6 +15,8 @@ final class Dictation {
     var target: UUID?
     var levels = [CGFloat](repeating: 0, count: Dictation.bars)
     var seconds = 0
+    let model = SpeechModel()
+    @ObservationIgnored private var hint = ""
     @ObservationIgnored private var recorder: AVAudioRecorder?
     @ObservationIgnored private var file: URL?
     @ObservationIgnored private var onText: ((String) -> Void)?
@@ -35,11 +37,14 @@ final class Dictation {
         return last.isWhitespace ? old + new : old + " " + new
     }
 
-    func start(_ key: UUID, onText: @escaping (String) -> Void) {
+    func start(_ key: UUID, hint: String, onText: @escaping (String) -> Void) {
         guard !isBusy else { return }
         discard()
         target = key
         self.onText = onText
+        self.hint = hint
+        model.start()
+        if let file = model.installed { Whisper.shared.prepare(file) }
         phase = .starting
         work = Task {
             let isAllowed = await AVCaptureDevice.requestAccess(for: .audio)
@@ -53,7 +58,7 @@ final class Dictation {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("diktat-\(UUID().uuidString).wav")
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000, AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false
+            AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false
         ]
         guard AVCaptureDevice.default(for: .audio) != nil, let recorder = try? AVAudioRecorder(url: url, settings: settings) else {
             phase = .failed(.noMicrophone)
@@ -75,7 +80,7 @@ final class Dictation {
                 try? await Task.sleep(for: .milliseconds(80))
                 guard let self, let recorder = self.recorder else { return }
                 recorder.updateMeters()
-                let level = max(0, min(1, (CGFloat(recorder.averagePower(forChannel: 0)) + 50) / 45))
+                let level = max(0, min(1, (CGFloat(recorder.averagePower(forChannel: 0)) + 65) / 55))
                 levels = Array(levels.dropFirst()) + [level]
                 let now = Int(recorder.currentTime)
                 if now != seconds { seconds = now }
@@ -98,7 +103,7 @@ final class Dictation {
         phase = .writing
         work = Task {
             do {
-                let text = try await Transcriber.text(from: file) { [weak self] in
+                let text = try await Transcriber.text(from: file, model: model.installed, hint: hint) { [weak self] in
                     Task { @MainActor in if self?.phase == .writing { self?.phase = .downloading } }
                 }
                 guard !Task.isCancelled else { return }

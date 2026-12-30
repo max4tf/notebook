@@ -51,6 +51,11 @@ struct Book: Identifiable, Equatable, Sendable {
         return [nil] + all + (notes.contains { $0.chapter.isEmpty } ? [""] : [])
     }
 
+    func hint(_ chapter: String = "") -> String {
+        let place = [author.isEmpty ? "Notiz zum Buch „\(title)“." : "Notiz zum Buch „\(title)“ von \(author).", chapter.isEmpty ? "" : "Kapitel: \(chapter)."]
+        return (place + notes.suffix(2).map { String($0.text.prefix(160)) }).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     static func chapterName(_ text: String) -> String {
         text.replacingOccurrences(of: "|", with: " ").components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces)
     }
