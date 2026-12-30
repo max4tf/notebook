@@ -22,14 +22,14 @@ final class Whisper: @unchecked Sendable {
         }
     }
 
-    func text(_ samples: [Float], model: URL, hint: String) async throws -> String {
+    func text(_ samples: [Float], model: URL, hint: String, isQuick: Bool = false) async throws -> String {
         let stop = Stop()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 queue.async {
                     defer { self.unloadLater() }
                     if stop.isSet { return continuation.resume(throwing: CancellationError()) }
-                    guard self.load(model), let text = self.run(samples, hint: hint, stop: stop) else {
+                    guard self.load(model), let text = self.run(samples, hint: hint, isQuick: isQuick, stop: stop) else {
                         return continuation.resume(throwing: stop.isSet ? CancellationError() : CocoaError(.fileReadCorruptFile))
                     }
                     continuation.resume(returning: text)
@@ -63,10 +63,16 @@ final class Whisper: @unchecked Sendable {
         }
     }
 
-    private func run(_ samples: [Float], hint: String, stop: Stop) -> String? {
+    private func run(_ samples: [Float], hint: String, isQuick: Bool, stop: Stop) -> String? {
         guard let context else { return nil }
-        var settings = whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH)
-        settings.beam_search.beam_size = 5
+        var settings = whisper_full_default_params(isQuick ? WHISPER_SAMPLING_GREEDY : WHISPER_SAMPLING_BEAM_SEARCH)
+        if isQuick {
+            settings.greedy.best_of = 1
+            settings.temperature_inc = 0
+            settings.no_timestamps = true
+        } else {
+            settings.beam_search.beam_size = 5
+        }
         settings.n_threads = Int32(max(2, min(8, ProcessInfo.processInfo.activeProcessorCount - 2)))
         settings.no_context = true
         settings.carry_initial_prompt = true

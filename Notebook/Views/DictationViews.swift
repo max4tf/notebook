@@ -1,6 +1,26 @@
 import AppKit
 import SwiftUI
 
+struct DictationText: View {
+    let key: UUID
+    @Binding var text: String
+    let placeholder: String
+    let focus: Int
+    var isQuote = false
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let isShowing = app.dictation.isShowing(key)
+        PageText(
+            text: isShowing ? .constant(Dictation.join(text, app.dictation.live)) : $text,
+            isEditable: !isShowing,
+            placeholder: isShowing ? "Sprich einfach los …" : placeholder,
+            focus: focus, isQuote: isQuote,
+            liveFrom: isShowing ? (text as NSString).length : nil
+        )
+    }
+}
+
 struct Dictated<Content: View>: View {
     let key: UUID
     var hint = ""
@@ -13,7 +33,12 @@ struct Dictated<Content: View>: View {
         let dictation = app.dictation
         ZStack(alignment: .leading) {
             if dictation.target == key, dictation.phase != .idle {
-                DictationStatus(dictation: dictation, key: key, isCompact: isCompact)
+                VStack(alignment: .leading, spacing: 8) {
+                    if isCompact, !dictation.live.isEmpty {
+                        Text(dictation.live).font(Theme.body(15)).italic().foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    }
+                    DictationStatus(dictation: dictation, key: key, isCompact: isCompact)
+                }
             } else {
                 HStack(spacing: 6) {
                     content
@@ -45,14 +70,22 @@ private struct DictationStatus: View {
         switch dictation.phase {
         case .recording:
             HStack(spacing: 10) {
-                Button("Fertig") { dictation.finish(key) }
-                    .buttonStyle(FilledButton(height: isCompact ? 36 : 38))
-                    .keyboardShortcut("d")
-                    .help("Aufnahme beenden und Text übernehmen (⌘ D)")
-                if !isCompact { LevelBars(levels: dictation.levels) }
+                LevelBars(levels: isCompact ? Array(dictation.levels.suffix(12)) : dictation.levels)
                 Text(String(format: "%d:%02d", dictation.seconds / 60, dictation.seconds % 60))
                     .font(Theme.body(15, 600)).monospacedDigit().foregroundStyle(Theme.ink)
                     .accessibilityLabel("Aufnahme läuft, \(dictation.seconds) Sekunden")
+                Button { dictation.finish(key) } label: {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Theme.onAccent)
+                        .frame(width: 38, height: 36)
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 11))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut("d")
+                .help("Diktat stoppen (⌘ D)")
+                .accessibilityLabel("Diktat stoppen")
                 Button("Verwerfen") { dictation.discard() }.buttonStyle(TextButton(height: 36))
             }
             .fixedSize()
@@ -82,7 +115,7 @@ private struct DictationStatus: View {
         switch dictation.phase {
         case .starting: "Mikrofon wird gestartet …"
         case .downloading: "Deutsch wird einmalig geladen …"
-        default: "Text wird geschrieben …"
+        default: "Text wird sauber geschrieben …"
         }
     }
 }
@@ -91,9 +124,9 @@ private struct LevelBars: View {
     let levels: [CGFloat]
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 4) {
             ForEach(levels.indices, id: \.self) { index in
-                Capsule().fill(Theme.accent).frame(width: 3, height: 4 + levels[index] * 22)
+                Capsule().fill(Theme.accent).frame(width: 3, height: 3 + levels[index] * 23)
             }
         }
         .frame(height: 26)

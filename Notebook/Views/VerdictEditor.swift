@@ -50,7 +50,7 @@ struct VerdictEditor: View {
                 .padding(.leading, -5)
                 .padding(.vertical, 12)
                 ScrollView {
-                    PageText(text: $text, isEditable: true, placeholder: "Dein Fazit", focus: focus)
+                    DictationText(key: key, text: $text, placeholder: "Dein Fazit", focus: focus)
                         .padding(EdgeInsets(top: 6, leading: 16, bottom: 10, trailing: 16))
                 }
                 .frame(height: 150)

@@ -166,7 +166,7 @@ struct PageWriter<Margin: View>: View {
         HStack(alignment: .top, spacing: 0) {
             margin.frame(width: RuledPage<EmptyView>.margin, height: PageText.line, alignment: .bottomTrailing)
             VStack(alignment: .leading, spacing: 0) {
-                PageText(text: $text, isEditable: true, placeholder: placeholder, focus: focus, isQuote: isQuote?.wrappedValue ?? false)
+                DictationText(key: key, text: $text, placeholder: placeholder, focus: focus, isQuote: isQuote?.wrappedValue ?? false)
                     .quoteBar(isQuote?.wrappedValue ?? false)
                 Dictated(key: key, hint: hint) { text = Dictation.join(text, $0) } content: {
                     if !isEmpty || onCancel != nil {

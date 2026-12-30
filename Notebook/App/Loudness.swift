@@ -45,6 +45,18 @@ enum Loudness {
         return output
     }
 
+    static func pause(in samples: [Float]) -> Int? {
+        let second = Int(rate)
+        guard samples.count >= second * 18 else { return nil }
+        let width = second * 3 / 10
+        var best = (start: second * 8, energy: Float.infinity)
+        for start in stride(from: second * 8, to: samples.count - second, by: width / 3) {
+            let energy = samples[start..<start + width].reduce(0) { $0 + $1 * $1 }
+            if energy < best.energy { best = (start, energy) }
+        }
+        return best.start + width / 2
+    }
+
     private static func highPass(_ input: [Float]) -> [Float] {
         let factor = Float(exp(-2 * Double.pi * 70 / rate))
         var last: Float = 0

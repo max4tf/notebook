@@ -28,7 +28,7 @@ enum SelfTest {
                 do { print("NEU: \(try await Transcriber.modern(file, onDownload: { print("lädt") }) ?? "nicht verfügbar")") } catch { print("NEU Fehler: \(error)") }
                 print("KORREKTUR: \(await Transcriber.corrected("Ich habe heute äh das das Buch gelessen und es war ser gut."))")
             }
-            do { print("ERGEBNIS: \(try await Transcriber.text(from: file))") } catch { print("ERGEBNIS Fehler: \(error)") }
+            do { print("ERGEBNIS: \(try await Transcriber.text(from: Loudness.samples(from: file)))") } catch { print("ERGEBNIS Fehler: \(error)") }
             exit(0)
         }
         RunLoop.main.run()
@@ -73,6 +73,10 @@ enum SelfTest {
         let loud = Loudness.raised(tone.map { $0 * 0.5 }) ?? []
         check((quiet.max() ?? 0) > 0.1 && abs((quiet.max() ?? 0) - (loud.max() ?? 0)) < 0.02 && (loud.max() ?? 0) <= 1, "Leises Sprechen wird angehoben")
         check(Loudness.raised([Float](repeating: 0, count: 16000)) == nil, "Stille bleibt Stille")
+        var spokenLong = (0..<320000).map { Float(sin(Double($0) * 0.12)) }
+        for index in 200000..<206000 { spokenLong[index] = 0 }
+        let cut = Loudness.pause(in: spokenLong) ?? 0
+        check((200000...206000).contains(cut) && Loudness.pause(in: Array(spokenLong.prefix(100000))) == nil, "Langes Sprechen wird in einer Pause geteilt")
         let sound = FileManager.default.temporaryDirectory.appendingPathComponent("test-\(UUID().uuidString).wav")
         try? Loudness.write(loud, to: sound)
         check(abs(((try? Loudness.samples(from: sound))?.count ?? 0) - loud.count) < 200, "Aufnahme wird vollständig gelesen")
@@ -369,6 +373,7 @@ enum Screenshots {
         dictation.target = store.books[0].id
         dictation.phase = .recording
         dictation.seconds = 14
+        dictation.live = "Heute habe ich vierzig Seiten gelesen, und das Kapitel über den Deich war richtig spannend. Mir gefällt, wie ruhig er"
         dictation.levels = (0..<Dictation.bars).map { abs(sin(CGFloat($0) * 0.9)) * 0.8 }
         await shot("a1-diktat")
         dictation.phase = .writing

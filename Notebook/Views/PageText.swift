@@ -4,6 +4,7 @@ import SwiftUI
 final class PageTextView: NSTextView {
     var placeholder = ""
     var isQuote = false
+    var isLive = false
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
@@ -37,6 +38,7 @@ struct PageText: NSViewRepresentable {
     var placeholder = ""
     var focus = 0
     var isQuote = false
+    var liveFrom: Int?
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: PageText
@@ -83,10 +85,18 @@ struct PageText: NSViewRepresentable {
         view.insertionPointColor = Theme.accentColor
         let hasNewFont = view.isQuote != isQuote
         view.isQuote = isQuote
+        let hasLive = liveFrom != nil || view.isLive
+        view.isLive = liveFrom != nil
         if hasNewFont { view.needsDisplay = true }
-        if hasNewFont || view.string != text || view.typingAttributes[.paragraphStyle] == nil {
+        if hasNewFont || hasLive || view.string != text || view.typingAttributes[.paragraphStyle] == nil {
             if view.string != text { view.string = text }
             view.textStorage?.setAttributes(Self.attributes(isQuote: isQuote), range: NSRange(location: 0, length: (text as NSString).length))
+            if let liveFrom {
+                let length = (text as NSString).length
+                let start = min(liveFrom, length)
+                view.textStorage?.addAttributes([.foregroundColor: Theme.mutedColor, .obliqueness: 0.16], range: NSRange(location: start, length: length - start))
+                DispatchQueue.main.async { view.scrollToVisible(NSRect(x: 0, y: max(0, view.bounds.height - 4), width: 10, height: 110)) }
+            }
             view.needsDisplay = true
         }
         view.typingAttributes = Self.attributes(isQuote: isQuote)

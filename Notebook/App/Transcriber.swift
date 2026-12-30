@@ -34,8 +34,22 @@ enum DictationProblem: Error, Equatable {
 enum Transcriber {
     static let locale = Locale(identifier: "de-DE")
 
-    static func text(from recording: URL, model: URL? = nil, hint: String = "", onDownload: @escaping @Sendable () -> Void = {}) async throws -> String {
-        guard let samples = Loudness.raised(try Loudness.samples(from: recording)) else { throw DictationProblem.nothingHeard }
+    static func quick(_ recording: [Float], model: URL?, hint: String) async -> String? {
+        guard let samples = Loudness.raised(recording) else { return nil }
+        if let model { return (try? await Whisper.shared.text(samples, model: model, hint: hint, isQuick: true))?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard #available(macOS 26.0, *) else { return nil }
+        let file = temporaryFile()
+        defer { try? FileManager.default.removeItem(at: file) }
+        guard (try? Loudness.write(samples, to: file)) != nil else { return nil }
+        return (try? await modern(file) {})?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func temporaryFile() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("diktat-\(UUID().uuidString).wav")
+    }
+
+    static func text(from recording: [Float], model: URL? = nil, hint: String = "", onDownload: @escaping @Sendable () -> Void = {}) async throws -> String {
+        guard let samples = Loudness.raised(recording) else { throw DictationProblem.nothingHeard }
         if let model {
             do {
                 let text = tidy(try await Whisper.shared.text(samples, model: model, hint: hint))
@@ -45,7 +59,7 @@ enum Transcriber {
                 throw error
             } catch {}
         }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("diktat-laut-\(UUID().uuidString).wav")
+        let file = temporaryFile()
         defer { try? FileManager.default.removeItem(at: file) }
         try Loudness.write(samples, to: file)
         var raw: String?

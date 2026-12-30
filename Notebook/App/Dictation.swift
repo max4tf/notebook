@@ -9,18 +9,20 @@ final class Dictation {
         case failed(DictationProblem)
     }
 
-    static let bars = 28
+    static let bars = 34
 
     var phase = Phase.idle
     var target: UUID?
+    var live = ""
     var levels = [CGFloat](repeating: 0, count: Dictation.bars)
     var seconds = 0
     let model = SpeechModel()
     @ObservationIgnored private var hint = ""
-    @ObservationIgnored private var recorder: AVAudioRecorder?
-    @ObservationIgnored private var file: URL?
+    @ObservationIgnored private var microphone: Microphone?
+    @ObservationIgnored private var recording: [Float]?
     @ObservationIgnored private var onText: ((String) -> Void)?
     @ObservationIgnored private var meter: Task<Void, Never>?
+    @ObservationIgnored private var follower: Task<Void, Never>?
     @ObservationIgnored private var work: Task<Void, Never>?
 
     var isBusy: Bool {
@@ -30,11 +32,13 @@ final class Dictation {
         }
     }
 
-    var canRetry: Bool { file != nil }
+    var canRetry: Bool { recording != nil }
+
+    func isShowing(_ key: UUID) -> Bool { target == key && isBusy }
 
     static func join(_ old: String, _ new: String) -> String {
         guard let last = old.last else { return new }
-        return last.isWhitespace ? old + new : old + " " + new
+        return last.isWhitespace || new.isEmpty ? old + new : old + " " + new
     }
 
     func start(_ key: UUID, hint: String, onText: @escaping (String) -> Void) {
@@ -55,55 +59,65 @@ final class Dictation {
     }
 
     private func record() {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("diktat-\(UUID().uuidString).wav")
-        let settings: [String: Any] = [
-            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000, AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false
-        ]
-        guard AVCaptureDevice.default(for: .audio) != nil, let recorder = try? AVAudioRecorder(url: url, settings: settings) else {
-            phase = .failed(.noMicrophone)
-            return
-        }
-        recorder.isMeteringEnabled = true
-        file = url
-        guard recorder.record() else {
-            removeFile()
-            phase = .failed(.noMicrophone)
-            return
-        }
-        self.recorder = recorder
+        let microphone = Microphone()
+        guard microphone.start() else { return phase = .failed(.noMicrophone) }
+        self.microphone = microphone
         levels = Array(repeating: 0, count: Self.bars)
         seconds = 0
         phase = .recording
         meter = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(80))
-                guard let self, let recorder = self.recorder else { return }
-                recorder.updateMeters()
-                let level = max(0, min(1, (CGFloat(recorder.averagePower(forChannel: 0)) + 65) / 55))
-                levels = Array(levels.dropFirst()) + [level]
-                let now = Int(recorder.currentTime)
+                try? await Task.sleep(for: .milliseconds(90))
+                guard let self, !Task.isCancelled else { return }
+                let decibels = 20 * log10(max(microphone.takeLevel(), 0.000001))
+                levels = Array(levels.dropFirst()) + [max(0, min(1, CGFloat(decibels + 58) / 45))]
+                let now = microphone.count / Int(Loudness.rate)
                 if now != seconds { seconds = now }
             }
+        }
+        follower = Task { [weak self] in await self?.follow(microphone) }
+    }
+
+    private func follow(_ microphone: Microphone) async {
+        var settled = ""
+        var offset = 0
+        var seen = 0
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(300))
+            let count = microphone.count
+            guard !Task.isCancelled, count - seen > 11000 else { continue }
+            seen = count
+            var window = microphone.samples(from: offset)
+            let cut = Loudness.pause(in: window)
+            if let cut { window = Array(window.prefix(cut)) }
+            guard let text = await Transcriber.quick(window, model: model.installed, hint: Self.join(hint, String(settled.suffix(200)))), !Task.isCancelled else { continue }
+            let whole = Self.join(settled, text)
+            if let cut {
+                settled = whole
+                offset += cut
+                seen = 0
+            }
+            if !whole.isEmpty { live = whole }
         }
     }
 
     func finish(_ key: UUID) {
         guard target == key else { return }
         if phase == .starting { return discard() }
-        guard phase == .recording, let recorder else { return }
-        let length = recorder.currentTime
-        stopRecorder()
-        if length < 0.4 { return discard() }
+        guard phase == .recording, let microphone else { return }
+        let samples = microphone.stop()
+        stopRecording()
+        if Double(samples.count) < Loudness.rate * 0.4 { return discard() }
+        recording = samples
         write()
     }
 
     func write() {
-        guard let file else { return discard() }
+        guard let recording else { return discard() }
         phase = .writing
         work = Task {
             do {
-                let text = try await Transcriber.text(from: file, model: model.installed, hint: hint) { [weak self] in
+                let text = try await Transcriber.text(from: recording, model: model.installed, hint: hint) { [weak self] in
                     Task { @MainActor in if self?.phase == .writing { self?.phase = .downloading } }
                 }
                 guard !Task.isCancelled else { return }
@@ -112,7 +126,7 @@ final class Dictation {
             } catch {
                 guard !Task.isCancelled else { return }
                 let problem = error as? DictationProblem ?? .failed(error.localizedDescription)
-                if problem == .nothingHeard { removeFile() }
+                if problem == .nothingHeard { self.recording = nil }
                 phase = .failed(problem)
             }
         }
@@ -121,22 +135,20 @@ final class Dictation {
     func discard() {
         work?.cancel()
         work = nil
-        stopRecorder()
-        removeFile()
+        _ = microphone?.stop()
+        stopRecording()
+        recording = nil
         onText = nil
         target = nil
+        live = ""
         phase = .idle
     }
 
-    private func stopRecorder() {
+    private func stopRecording() {
         meter?.cancel()
+        follower?.cancel()
         meter = nil
-        recorder?.stop()
-        recorder = nil
-    }
-
-    private func removeFile() {
-        if let file { try? FileManager.default.removeItem(at: file) }
-        file = nil
+        follower = nil
+        microphone = nil
     }
 }
