@@ -51,6 +51,16 @@ struct Book: Identifiable, Equatable, Sendable {
         return [nil] + all + (notes.contains { $0.chapter.isEmpty } ? [""] : [])
     }
 
+    func reading(_ chapter: String? = nil) -> [ReadItem] {
+        let pages = allChapters.isEmpty ? [""] : chapter.map { [$0] } ?? chapterPages.compactMap { $0 }
+        let start = chapter == nil && !verdict.isEmpty ? [ReadItem(id: id, text: "Fazit.\n\(verdict)")] : []
+        return start + pages.flatMap { page in
+            sortedNotes.filter { $0.chapter == page }.enumerated().map { index, note in
+                ReadItem(id: note.id, text: index == 0 && !page.isEmpty ? "\(page).\n\(note.text)" : note.text)
+            }
+        }
+    }
+
     func hint(_ chapter: String = "") -> String {
         let place = [author.isEmpty ? "Notiz zum Buch „\(title)“." : "Notiz zum Buch „\(title)“ von \(author).", chapter.isEmpty ? "" : "Kapitel: \(chapter)."]
         return (place + notes.suffix(2).map { String($0.text.prefix(160)) }).filter { !$0.isEmpty }.joined(separator: " ")

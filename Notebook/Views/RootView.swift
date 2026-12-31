@@ -20,6 +20,7 @@ struct RootView: View {
                 HStack(spacing: 0) {
                     Rail()
                     page.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay(alignment: .bottom) { ReaderBar() }
                 }
             }
         }
@@ -34,7 +35,9 @@ struct RootView: View {
             guard lock.isLocked else { return }
             app.editor = nil
             app.finishing = nil
+            app.reader.stop()
         }
+        .onChange(of: app.dictation.phase) { if app.dictation.phase == .starting { app.reader.stop() } }
         .sheet(item: $app.editor) { BookEditor(book: $0.book) }
         .sheet(item: $app.finishing) { VerdictEditor(book: $0) }
         .alert("Das hat nicht geklappt", isPresented: Binding(get: { store.errorText != nil }, set: { if !$0 { store.errorText = nil } })) {

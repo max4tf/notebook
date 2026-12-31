@@ -32,11 +32,12 @@ enum DictationProblem: Error, Equatable {
 }
 
 enum Transcriber {
+    static let standardHint = "Das sind meine Notizen, ordentlich geschrieben, mit Punkt und Komma."
     static let locale = Locale(identifier: "de-DE")
 
     static func quick(_ recording: [Float], model: URL?, hint: String) async -> String? {
         guard let samples = Loudness.raised(recording) else { return nil }
-        if let model { return (try? await Whisper.shared.text(samples, model: model, hint: hint, isQuick: true))?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let model { return (try? await Whisper.shared.text(samples, model: model, hint: hint.isEmpty ? standardHint : hint, isQuick: true))?.trimmingCharacters(in: .whitespacesAndNewlines) }
         guard #available(macOS 26.0, *) else { return nil }
         let file = temporaryFile()
         defer { try? FileManager.default.removeItem(at: file) }
@@ -52,7 +53,7 @@ enum Transcriber {
         guard let samples = Loudness.raised(recording) else { throw DictationProblem.nothingHeard }
         if let model {
             do {
-                let text = tidy(try await Whisper.shared.text(samples, model: model, hint: hint))
+                let text = tidy(try await Whisper.shared.text(samples, model: model, hint: hint.isEmpty ? standardHint : hint))
                 guard !text.isEmpty else { throw DictationProblem.nothingHeard }
                 return text
             } catch let error where error is CancellationError || error is DictationProblem {

@@ -8,7 +8,12 @@ struct QuotesPage: View {
     var body: some View {
         let books = store.books.filter { $0.notes.contains(where: \.isQuote) }
         VStack(alignment: .leading, spacing: 0) {
-            Text("Zitate").font(Theme.display(32)).padding(.bottom, 14).padding(.leading, 40)
+            HStack {
+                Text("Zitate").font(Theme.display(32))
+                Spacer()
+                if !books.isEmpty { ReadButton(items: reading(books), title: "Zitate") }
+            }
+            .padding(EdgeInsets(top: 0, leading: 40, bottom: 14, trailing: 40))
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if books.isEmpty { empty.padding(.top, 16) }
@@ -30,6 +35,10 @@ struct QuotesPage: View {
             }
         }
         .padding(.top, 30)
+    }
+
+    private func reading(_ books: [Book]) -> [ReadItem] {
+        books.flatMap { book in book.sortedNotes.filter(\.isQuote).map { ReadItem(id: $0.id, text: $0.text) } }
     }
 
     private func source(_ book: Book) -> some View {
@@ -56,6 +65,7 @@ struct QuotesPage: View {
         .overlay(alignment: .leading) { Capsule().fill(Theme.band).frame(width: 4).accessibilityHidden(true) }
         .contentShape(Rectangle())
         .contextMenu {
+            Button("Vorlesen") { app.reader.play([ReadItem(id: note.id, text: note.text)], title: book.title) }
             Button("Mit Quelle kopieren") {
                 let source = [book.author, book.title, note.placeLabel].filter { !$0.isEmpty }.joined(separator: ", ")
                 NSPasteboard.general.clearContents()

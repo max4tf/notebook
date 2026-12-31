@@ -36,6 +36,7 @@ final class AppModel {
     var finishing: Book?
     var openChapter: [UUID: String] = [:]
     let dictation = Dictation()
+    let reader = Reader()
     enum Appearance: String, CaseIterable {
         case system, light, dark
 

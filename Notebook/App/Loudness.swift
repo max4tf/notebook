@@ -37,7 +37,7 @@ enum Loudness {
         guard !levels.isEmpty else { return nil }
         let speech = levels[min(levels.count - 1, levels.count * 9 / 10)]
         guard speech > 0.00004 else { return nil }
-        let gain = min(300, max(0.5, 0.1 / speech))
+        let gain = min(300, max(0.1, 0.1 / speech))
         for index in output.indices {
             let value = output[index] * gain
             output[index] = abs(value) < 0.7 ? value : (value < 0 ? -1 : 1) * (0.7 + 0.29 * tanhf((abs(value) - 0.7) / 0.29))

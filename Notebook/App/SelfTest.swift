@@ -10,25 +10,27 @@ enum SelfTest {
         if !condition { failures += 1 }
     }
 
-    static func transcribe(_ file: URL) -> Never {
+    static func speech(_ file: URL) -> Never {
         Task {
-            let environment = ProcessInfo.processInfo.environment
-            if let path = environment["NOTEBOOK_MODEL"] {
+            let reader = SpeechModel(.voices)
+            let dictation = SpeechModel(.dictation)
+            for model in [reader, dictation] {
+                model.start(onAnyNetwork: true)
+                while model.isLoading { try? await Task.sleep(for: .milliseconds(300)) }
+                print("\(model.source.name): \(model.state)")
+            }
+            guard let voices = reader.installed, let ear = dictation.installed else { exit(1) }
+            for voice in [0, 6] {
+                let start = Date.now
+                guard let data = await Speaker.shared.wave("Hauke Haien baut den neuen Deich gegen den Willen vom Dorf. Elke hält als Einzige zu ihm.", voice: voice, speed: 1, folder: voices) else { print("KEIN TON"); continue }
+                print("\(Voice.named(voice).name): \(data.count / 88200)s Ton in \(String(format: "%.1f", Date.now.timeIntervalSince(start)))s")
                 do {
-                    guard let samples = Loudness.raised(try Loudness.samples(from: file)) else { print("STILLE"); exit(0) }
-                    for hint in ["", environment["NOTEBOOK_HINT"] ?? ""] {
-                        let start = Date.now
-                        let text = try await Whisper.shared.text(samples, model: URL(fileURLWithPath: path), hint: hint)
-                        print("WHISPER \(hint.isEmpty ? "ohne" : "mit ") \(Int(Date.now.timeIntervalSince(start)))s: \(text)")
-                    }
-                } catch { print("WHISPER Fehler: \(error)") }
-                exit(0)
+                    try data.write(to: file)
+                    let samples = try Loudness.samples(from: file).map { $0 * 0.006 }
+                    print("LIVE: \(await Transcriber.quick(samples, model: ear, hint: "") ?? "nichts")")
+                    print("FERTIG: \(try await Transcriber.text(from: samples, model: ear, hint: "Notiz zum Buch „Der Schimmelreiter“ von Theodor Storm."))")
+                } catch { print("Fehler: \(error)") }
             }
-            if #available(macOS 26.0, *) {
-                do { print("NEU: \(try await Transcriber.modern(file, onDownload: { print("lädt") }) ?? "nicht verfügbar")") } catch { print("NEU Fehler: \(error)") }
-                print("KORREKTUR: \(await Transcriber.corrected("Ich habe heute äh das das Buch gelessen und es war ser gut."))")
-            }
-            do { print("ERGEBNIS: \(try await Transcriber.text(from: Loudness.samples(from: file)))") } catch { print("ERGEBNIS Fehler: \(error)") }
             exit(0)
         }
         RunLoop.main.run()
@@ -83,6 +85,14 @@ enum SelfTest {
         try? FileManager.default.removeItem(at: sound)
         check(Whisper.withoutInventions([" Guter Satz.", " Untertitel der Amara.org-Community"]) == [" Guter Satz."], "Erfundene Untertitel fallen weg")
         check(Book(title: "Momo", author: "Ende").hint("Kapitel 2") == "Notiz zum Buch „Momo“ von Ende. Kapitel: Kapitel 2.", "Diktat kennt Buch und Kapitel")
+        check(Reader.spoken("- Brot für 4,50 €\n\n😊\n# Sport") == "Brot für 4 Euro 50.\nSport.", "Vorlesen glättet Listen und Preise")
+        let longText = String(repeating: "Das ist ein ganz normaler Satz. ", count: 30)
+        let pieces = Reader.pieces([ReadItem(id: UUID(), text: "Eins"), ReadItem(id: UUID(), text: longText)])
+        check(pieces.first == Reader.Piece(item: 0, text: "Eins.") && pieces.dropFirst().map(\.text).joined(separator: " ") == longText.trimmingCharacters(in: .whitespaces) && pieces.allSatisfy { $0.text.count <= 260 }, "Vorlesen lässt nichts aus")
+        var novel = Book(title: "Momo")
+        novel.chapters = ["Eins", "Zwei"]
+        novel.notes = [BookNote(text: "C", chapter: "Zwei"), BookNote(text: "A", chapter: "Eins"), BookNote(text: "B", chapter: "Eins")]
+        check(novel.reading().map(\.text) == ["Eins.\nA", "B", "Zwei.\nC"] && novel.reading("Zwei").count == 1, "Vorgelesen wird in der Reihenfolge der Seite")
         let long = String(repeating: "Das ist ein ganz normaler Satz. ", count: 200)
         check(Transcriber.pieces(long).allSatisfy { $0.count <= 1300 } && Transcriber.pieces(long).joined(separator: " ") == long.trimmingCharacters(in: .whitespaces), "Langes Diktat bleibt vollständig")
         var spoken = Utterances()
@@ -410,6 +420,13 @@ enum Screenshots {
         await shot("k1-kapitel-alle")
         app.openChapter[store.books[0].id] = "Kapitel 2"
         await shot("k2-kapitel")
+        app.openChapter = [:]
+        app.reader.items = store.books[0].reading()
+        app.reader.title = store.books[0].title
+        app.reader.position = 1
+        await shot("v1-vorlesen")
+        app.reader.items = []
+        app.openChapter[store.books[0].id] = "Kapitel 2"
         await shot("k3-kapitel-klein", size: NSSize(width: 1060, height: 640))
         app.drafts[store.books[0].id] = "Neue Notiz, die gerade entsteht.\nZweite Zeile."
         await shot("5b-schreiben")
@@ -427,6 +444,7 @@ enum Screenshots {
         await shot("7e-todos-klein", size: NSSize(width: 1060, height: 640))
         app.section = .settings
         await shot("8-speicherort")
+        await shot("v2-stimmen", size: NSSize(width: 1280, height: 1700))
         application(.darkAqua)
         app.section = .books
         await shot("d1-buecher")

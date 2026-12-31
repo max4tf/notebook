@@ -2,6 +2,53 @@ import CryptoKit
 import Foundation
 import Observation
 
+struct ModelSource: Sendable {
+    let name: String
+    let hash: String
+    let sizeText: String
+    let url: URL
+    var isArchive = false
+
+    static let dictation = ModelSource(
+        name: "ggml-large-v3-turbo-q5_0.bin",
+        hash: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+        sizeText: "574 MB",
+        url: URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin")!
+    )
+    static let voices = ModelSource(
+        name: "stimmen-supertonic-3",
+        hash: "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427",
+        sizeText: "129 MB",
+        url: URL(string: "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2")!,
+        isArchive: true
+    )
+
+    var file: URL { SpeechModel.folder.appendingPathComponent(name) }
+
+    func install(_ download: URL) throws {
+        let files = FileManager.default
+        guard SpeechModel.isValid(download, hash: hash) else { throw CocoaError(.fileReadCorruptFile) }
+        try files.createDirectory(at: SpeechModel.folder, withIntermediateDirectories: true)
+        var ready = download
+        let unpacked = SpeechModel.folder.appendingPathComponent("neu-\(UUID().uuidString)", isDirectory: true)
+        defer { try? files.removeItem(at: unpacked) }
+        if isArchive {
+            try files.createDirectory(at: unpacked, withIntermediateDirectories: true)
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+            process.arguments = ["-xjf", download.path, "-C", unpacked.path]
+            try process.run()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0, let folder = try files.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil, options: .skipsHiddenFiles).first else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            ready = folder
+        }
+        try? files.removeItem(at: file)
+        try files.moveItem(at: ready, to: file)
+    }
+}
+
 @Observable
 @MainActor
 final class SpeechModel: NSObject {
@@ -12,11 +59,7 @@ final class SpeechModel: NSObject {
         case failed(String)
     }
 
-    nonisolated static let name = "ggml-large-v3-q5_0.bin"
-    nonisolated static let hash = "d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1"
-    nonisolated static let sizeText = "1,1 GB"
-    nonisolated static let source = URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/\(name)")!
-
+    let source: ModelSource
     var state = State.missing
     @ObservationIgnored private var session: URLSession?
     @ObservationIgnored private var resumeData: Data?
@@ -25,9 +68,13 @@ final class SpeechModel: NSObject {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("de.elou.notebook", isDirectory: true)
     }
 
-    nonisolated static var file: URL { folder.appendingPathComponent(name) }
+    init(_ source: ModelSource) {
+        self.source = source
+        super.init()
+        if FileManager.default.fileExists(atPath: source.file.path) { state = .ready }
+    }
 
-    var installed: URL? { state == .ready ? Self.file : nil }
+    var installed: URL? { state == .ready ? source.file : nil }
 
     var isLoading: Bool {
         switch state {
@@ -46,7 +93,7 @@ final class SpeechModel: NSObject {
 
     func start(onAnyNetwork: Bool = false) {
         guard !isLoading, state != .ready else { return }
-        if FileManager.default.fileExists(atPath: Self.file.path) {
+        if FileManager.default.fileExists(atPath: source.file.path) {
             state = .ready
             return
         }
@@ -61,7 +108,7 @@ final class SpeechModel: NSObject {
         if let resumeData {
             session.downloadTask(withResumeData: resumeData).resume()
         } else {
-            session.downloadTask(with: Self.source).resume()
+            session.downloadTask(with: source.url).resume()
         }
         resumeData = nil
     }
@@ -99,10 +146,7 @@ extension SpeechModel: URLSessionDownloadDelegate {
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         Task { @MainActor in if isLoading { state = .checking } }
         do {
-            try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-            guard Self.isValid(location, hash: Self.hash) else { throw CocoaError(.fileReadCorruptFile) }
-            try? FileManager.default.removeItem(at: Self.file)
-            try FileManager.default.moveItem(at: location, to: Self.file)
+            try source.install(location)
             Task { @MainActor in end(.ready) }
         } catch {
             Task { @MainActor in fail(error) }

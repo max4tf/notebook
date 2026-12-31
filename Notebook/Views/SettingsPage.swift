@@ -65,6 +65,31 @@ struct SettingsPage: View {
                         .lineSpacing(3).foregroundStyle(Theme.muted)
                 }
                 section {
+                    HStack(spacing: 16) {
+                        status("Vorlesen", voiceDetail, "speaker.wave.2")
+                        Spacer()
+                        switch app.reader.model.state {
+                        case .missing, .failed:
+                            Button("Laden") { app.reader.model.start(onAnyNetwork: true) }.buttonStyle(OutlineButton()).fixedSize()
+                        case .loading(let part):
+                            ProgressView(value: part).frame(width: 120).accessibilityLabel("Fortschritt")
+                        default: EmptyView()
+                        }
+                    }
+                    VoicePicker()
+                    HStack(spacing: 14) {
+                        Text("Tempo").font(Theme.body(16, 600))
+                        Picker("Tempo", selection: Binding(get: { app.reader.speed }, set: { app.reader.speed = $0 })) {
+                            ForEach(Reader.speeds, id: \.self) { Text(ReaderBar.label($0)).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 380)
+                    }
+                    Text("Klick auf eine Stimme, um sie zu hören und auszuwählen. Vorgelesen wird direkt auf deinem Mac, kostenlos und ohne Konto.")
+                        .lineSpacing(3).foregroundStyle(Theme.muted)
+                }
+                section {
                     Text("Aussehen").font(Theme.display(22))
                     Picker("Aussehen", selection: $app.appearance) {
                         ForEach(AppModel.Appearance.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -114,10 +139,20 @@ struct SettingsPage: View {
 
     private var speechDetail: String {
         switch app.dictation.model.state {
-        case .missing: "Genauere Erkennung noch nicht geladen, \(SpeechModel.sizeText)"
-        case .loading(let part): "Lädt \(SpeechModel.sizeText), \(Int(part * 100)) %"
+        case .missing: "Genauere Erkennung noch nicht geladen, \(ModelSource.dictation.sizeText)"
+        case .loading(let part): "Lädt \(ModelSource.dictation.sizeText), \(Int(part * 100)) %"
         case .checking: "Wird geprüft"
         case .ready: "Genaue Erkennung ist bereit"
+        case .failed(let reason): "Nicht geladen: \(reason)"
+        }
+    }
+
+    private var voiceDetail: String {
+        switch app.reader.model.state {
+        case .missing: "Stimmen noch nicht geladen, \(ModelSource.voices.sizeText)"
+        case .loading(let part): "Lädt \(ModelSource.voices.sizeText), \(Int(part * 100)) %"
+        case .checking: "Wird geprüft"
+        case .ready: "\(Voice.named(app.reader.voice).name) liest dir vor"
         case .failed(let reason): "Nicht geladen: \(reason)"
         }
     }

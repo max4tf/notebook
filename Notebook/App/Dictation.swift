@@ -16,7 +16,7 @@ final class Dictation {
     var live = ""
     var levels = [CGFloat](repeating: 0, count: Dictation.bars)
     var seconds = 0
-    let model = SpeechModel()
+    let model = SpeechModel(.dictation)
     @ObservationIgnored private var hint = ""
     @ObservationIgnored private var microphone: Microphone?
     @ObservationIgnored private var recording: [Float]?
