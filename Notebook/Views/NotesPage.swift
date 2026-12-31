@@ -32,7 +32,6 @@ struct NotesPage: View {
                 Text("Notizen").font(Theme.display(32))
                 Spacer()
                 if current != today { Button("Zu heute") { open(today) }.buttonStyle(SoftButton()) }
-                ReadButton(items: reading, title: DateText.title(current))
                 turn("chevron.left", "Früherer Tag", days.last { $0 < current }, .leftArrow)
                 turn("chevron.right", "Späterer Tag", days.first { $0 > current }, .rightArrow)
             }
@@ -65,8 +64,6 @@ struct NotesPage: View {
         RoundButton(symbol: symbol, label: label, isEnabled: target != nil) { if let target { open(target) } }
             .keyboardShortcut(key, modifiers: [.command, .option])
     }
-
-    private var reading: [ReadItem] { (store.pad(on: current)?.entries ?? []).map { ReadItem(id: $0.id, text: $0.text) } }
 
     private var leftPage: some View {
         ScrollView {
@@ -122,7 +119,7 @@ struct NotesPage: View {
                 MarginLabel(text: entry.time)
             }
         } else {
-            PageEntry(id: entry.id, label: entry.time, text: entry.text, onRead: { app.reader.play(reading, title: DateText.title(current), from: entry.id) }) {
+            PageEntry(label: entry.time, text: entry.text) {
                 app.editing[AppModel.dailyKey] = entry.id
                 app.drafts[entry.id] = entry.text
                 editFocus += 1

@@ -39,14 +39,6 @@ jobs:
           unzip -q "$RUNNER_TEMP/whisper.zip" -d "$RUNNER_TEMP/whisper"
           mkdir -p Vendor
           cp -R "$RUNNER_TEMP/whisper/build-apple/whisper.xcframework" Vendor/
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sherpa.tar.bz2" https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-osx-universal2-shared.tar.bz2
-          echo "b1bc569a86bedb086561a3545eade4516387938b76c5ad28bbff092e61812e2a  $RUNNER_TEMP/sherpa.tar.bz2" | shasum -a 256 -c
-          mkdir -p Vendor/sherpa/lib Vendor/sherpa/include
-          tar -xjf "$RUNNER_TEMP/sherpa.tar.bz2" -C "$RUNNER_TEMP"
-          SHERPA="$RUNNER_TEMP/sherpa-onnx-v2.0.4-osx-universal2-shared"
-          cp "$SHERPA/lib/libsherpa-onnx-c-api.dylib" "$SHERPA/lib/libonnxruntime.dylib" Vendor/sherpa/lib/
-          cp "$SHERPA/include/sherpa-onnx/c-api/c-api.h" Vendor/sherpa/include/
-          printf 'module SherpaOnnx {\n  header "c-api.h"\n  export *\n}\n' > Vendor/sherpa/include/module.modulemap
 
       - name: Projekt erzeugen
         run: |
@@ -77,7 +69,7 @@ jobs:
       - name: Selbsttest
         run: build/Build/Products/Release/Notebook.app/Contents/MacOS/Notebook --selftest
 
-      - name: Diktat und Vorlesen prüfen
+      - name: Diktat prüfen
         if: github.event_name == 'workflow_dispatch'
         continue-on-error: true
         timeout-minutes: 15
@@ -85,6 +77,7 @@ jobs:
           NOTEBOOK_CPU: "1"
         run: |
           APP=build/Build/Products/Release/Notebook.app/Contents/MacOS/Notebook
+          say -v Anna -o gesprochen.wav --data-format=LEI16@16000 "Hauke Haien baut den neuen Deich gegen den Willen vom Dorf. Elke hält als Einzige zu ihm."
           "$APP" --speech "$PWD/gesprochen.wav" 2>&1 | sed 's/^/DIKTAT /'
 
       - name: Ansichten prüfen

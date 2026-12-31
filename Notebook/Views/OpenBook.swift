@@ -54,41 +54,34 @@ struct RuledPage<Content: View>: View {
     static var margin: CGFloat { 78 }
     let onTapEmpty: () -> Void
     @ViewBuilder let content: Content
-    @Environment(AppModel.self) private var app
 
     var body: some View {
         GeometryReader { geometry in
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        content
-                        Color.clear
-                            .frame(minHeight: PageText.line * 2, maxHeight: .infinity)
-                            .contentShape(Rectangle())
-                            .onTapGesture(perform: onTapEmpty)
-                            .accessibilityHidden(true)
-                    }
-                    .padding(.top, PageText.line * 1.5)
-                    .padding(.trailing, 28)
-                    .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .topLeading)
-                    .background(alignment: .topLeading) {
-                        ZStack(alignment: .topLeading) {
-                            RuledLines(start: PageText.line * 2.5).fill(Theme.rule)
-                            Rectangle().fill(Theme.marginRule).frame(width: 1.5).padding(.leading, Self.margin - 11)
-                        }
-                    }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    content
+                    Color.clear
+                        .frame(minHeight: PageText.line * 2, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: onTapEmpty)
+                        .accessibilityHidden(true)
                 }
-                .scrollIndicators(.never)
-                .onChange(of: app.reader.current) {
-                    if let id = app.reader.current { withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(id, anchor: .center) } }
+                .padding(.top, PageText.line * 1.5)
+                .padding(.trailing, 28)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .topLeading)
+                .background(alignment: .topLeading) {
+                    ZStack(alignment: .topLeading) {
+                        RuledLines(start: PageText.line * 2.5).fill(Theme.rule)
+                        Rectangle().fill(Theme.marginRule).frame(width: 1.5).padding(.leading, Self.margin - 11)
+                    }
                 }
             }
+            .scrollIndicators(.never)
         }
     }
 }
 
 struct PageEntry: View {
-    let id: UUID
     let label: String
     let text: String
     var detail: String?
@@ -97,10 +90,8 @@ struct PageEntry: View {
     var chapters: [String] = []
     var chapter = ""
     var onChapter: (String) -> Void = { _ in }
-    var onRead: (() -> Void)?
     let onEdit: () -> Void
     let onDelete: () -> Void
-    @Environment(AppModel.self) private var app
     @State private var isHovered = false
 
     var body: some View {
@@ -108,11 +99,6 @@ struct PageEntry: View {
             MarginLabel(text: label)
             VStack(alignment: .leading, spacing: 0) {
                 PageText(text: .constant(text), isQuote: isQuote).quoteBar(isQuote)
-                    .background {
-                        if app.reader.current == id {
-                            RoundedRectangle(cornerRadius: 8).fill(Theme.band.opacity(0.22)).padding(.horizontal, -8).padding(.vertical, -1).accessibilityHidden(true)
-                        }
-                    }
                 HStack(spacing: 8) {
                     if let detail { Text(detail).font(Theme.body(14)).foregroundStyle(Theme.muted).frame(maxHeight: .infinity, alignment: .bottom) }
                     Spacer(minLength: 0)
@@ -121,14 +107,12 @@ struct PageEntry: View {
                 .frame(height: PageText.line)
             }
         }
-        .id(id)
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         .contextMenu { actions }
     }
 
     @ViewBuilder private var actions: some View {
-        if let onRead { Button("Ab hier vorlesen", action: onRead) }
         Button("Bearbeiten", action: onEdit)
         if let onQuote { Button(isQuote ? "Kein Zitat mehr" : "Als Zitat markieren", action: onQuote) }
         if !chapters.isEmpty {
@@ -213,19 +197,6 @@ extension View {
             .overlay(alignment: .leading) {
                 if isShown { Capsule().fill(Theme.band).frame(width: 4).padding(.vertical, 5).accessibilityHidden(true) }
             }
-    }
-}
-
-struct ReadButton: View {
-    let items: [ReadItem]
-    let title: String
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        RoundButton(symbol: "speaker.wave.2.fill", label: "Vorlesen (⌘ R)", isEnabled: !items.isEmpty && !app.dictation.isBusy) {
-            app.reader.play(items, title: title)
-        }
-        .keyboardShortcut("r")
     }
 }
 

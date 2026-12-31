@@ -7,20 +7,12 @@ struct ModelSource: Sendable {
     let hash: String
     let sizeText: String
     let url: URL
-    var isArchive = false
 
     static let dictation = ModelSource(
         name: "ggml-large-v3-turbo-q5_0.bin",
         hash: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
         sizeText: "574 MB",
         url: URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin")!
-    )
-    static let voices = ModelSource(
-        name: "stimmen-supertonic-3",
-        hash: "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427",
-        sizeText: "129 MB",
-        url: URL(string: "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2")!,
-        isArchive: true
     )
 
     var file: URL { SpeechModel.folder.appendingPathComponent(name) }
@@ -29,23 +21,8 @@ struct ModelSource: Sendable {
         let files = FileManager.default
         guard SpeechModel.isValid(download, hash: hash) else { throw CocoaError(.fileReadCorruptFile) }
         try files.createDirectory(at: SpeechModel.folder, withIntermediateDirectories: true)
-        var ready = download
-        let unpacked = SpeechModel.folder.appendingPathComponent("neu-\(UUID().uuidString)", isDirectory: true)
-        defer { try? files.removeItem(at: unpacked) }
-        if isArchive {
-            try files.createDirectory(at: unpacked, withIntermediateDirectories: true)
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
-            process.arguments = ["-xjf", download.path, "-C", unpacked.path]
-            try process.run()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0, let folder = try files.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil, options: .skipsHiddenFiles).first else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
-            ready = folder
-        }
         try? files.removeItem(at: file)
-        try files.moveItem(at: ready, to: file)
+        try files.moveItem(at: download, to: file)
     }
 }
 
@@ -66,6 +43,11 @@ final class SpeechModel: NSObject {
 
     nonisolated static var folder: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("de.elou.notebook", isDirectory: true)
+    }
+
+    static func removeOldVoices() {
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("stimmen-supertonic-3"))
+        for key in ["stimme", "tempo"] { UserDefaults.standard.removeObject(forKey: key) }
     }
 
     init(_ source: ModelSource) {

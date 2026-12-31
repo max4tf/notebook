@@ -59,7 +59,7 @@ struct NotebookApp: App {
                     lock.becameActive()
                     await store.openSavedFolder()
                     updater.startAutomaticChecks()
-                    app.reader.model.start()
+                    SpeechModel.removeOldVoices()
                     app.dictation.model.start()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

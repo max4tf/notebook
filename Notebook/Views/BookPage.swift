@@ -45,7 +45,6 @@ struct BookPage: View {
                 Spacer()
                 if !book.allChapters.isEmpty { pager }
                 Spacer()
-                ReadButton(items: book.reading(chapter), title: chapter == nil ? book.title : title(chapter))
                 status
                 Menu {
                     if !book.isReading { Button("Fazit bearbeiten …") { app.finishing = book } }
@@ -200,7 +199,7 @@ struct BookPage: View {
                 PageNumberField(page: draftPage(note.id))
             }
         } else {
-            PageEntry(id: note.id, label: note.pageLabel, text: note.text, detail: DateText.long(note.date), isQuote: note.isQuote, onQuote: {
+            PageEntry(label: note.pageLabel, text: note.text, detail: DateText.long(note.date), isQuote: note.isQuote, onQuote: {
                 store.editBook(book.id) { book in
                     if let index = book.notes.firstIndex(where: { $0.id == note.id }) { book.notes[index].isQuote.toggle() }
                 }
@@ -208,7 +207,7 @@ struct BookPage: View {
                 store.editBook(book.id) { book in
                     if let index = book.notes.firstIndex(where: { $0.id == note.id }) { book.notes[index].chapter = name }
                 }
-            }, onRead: { app.reader.play(book.reading(chapter), title: chapter == nil ? book.title : title(chapter), from: note.id) }) {
+            }) {
                 app.editing[book.id] = note.id
                 app.drafts[note.id] = note.text
                 app.draftPages[note.id] = note.page
