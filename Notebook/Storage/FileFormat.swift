@@ -195,6 +195,68 @@ enum FileFormat {
         }
     }
 
+    static func encode(_ assessment: Assessment) -> String {
+        let people = assessment.allPeople.map(Assessment.clean)
+        var text = (people.isEmpty ? "" : frontmatter(["personen: \(people.joined(separator: " | "))"])) + "# Assessment\n"
+        for forOthers in [false, true] {
+            for question in assessment.questions(forOthers: forOthers) {
+                let answers = assessment.answers(to: question)
+                guard !answers.isEmpty || !Assessment.isBuiltIn(question) else { continue }
+                text += "\n## \(forOthers ? "Frage an andere" : "Frage"): \(oneLine(question.text))\n"
+                for answer in answers {
+                    let person = forOthers && !answer.person.isEmpty ? "\(Assessment.clean(answer.person)) | " : ""
+                    text += "\n### \(person)\(DateText.file(answer.date))\n\(escape(answer.text))\n"
+                }
+            }
+        }
+        return text
+    }
+
+    static func decodeAssessment(_ raw: String) -> Assessment {
+        let (head, body) = split(raw)
+        var result = Assessment()
+        for (key, value, _) in head where key == "personen" {
+            for name in value.components(separatedBy: "|").map(Assessment.clean) where !name.isEmpty && !result.people.contains(name) { result.people.append(name) }
+        }
+        let today = Calendar.current.startOfDay(for: .now)
+        var question: AssessmentQuestion?
+        var person = ""
+        var date = today
+        var lines: [String] = []
+
+        func close() {
+            let text = unescape(lines)
+            if let question, !text.isEmpty { result.answers.append(AssessmentAnswer(question: question, person: person, date: date, text: text)) }
+            lines = []
+            person = ""
+            date = today
+        }
+
+        for line in body {
+            if line.hasPrefix("### "), question != nil {
+                close()
+                var parts = line.dropFirst(4).components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+                if let last = parts.last, let day = DateText.parse(last) {
+                    date = day
+                    parts.removeLast()
+                }
+                person = question?.isForOthers == true ? Assessment.clean(parts.joined(separator: " ")) : ""
+            } else if line.hasPrefix("## ") {
+                close()
+                var title = line.dropFirst(3).trimmingCharacters(in: .whitespaces)
+                let forOthers = title.hasPrefix("Frage an andere: ")
+                if forOthers { title.removeFirst(17) } else if title.hasPrefix("Frage: ") { title.removeFirst(7) }
+                let new = AssessmentQuestion(text: title, isForOthers: forOthers)
+                question = result.questions(forOthers: forOthers).first { $0 == new } ?? new
+                result.add(new)
+            } else if !line.hasPrefix("# ") || question != nil {
+                lines.append(line)
+            }
+        }
+        close()
+        return result
+    }
+
     static func fileName(_ title: String) -> String {
         let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters).union(.newlines)
         var name = title.components(separatedBy: forbidden).joined(separator: " ")

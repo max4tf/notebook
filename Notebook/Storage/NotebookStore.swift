@@ -15,6 +15,7 @@ final class NotebookStore {
     private(set) var books: [Book] = []
     private(set) var pads: [DayPad] = []
     private(set) var todos: [Todo] = []
+    private(set) var assessment = Assessment()
     private(set) var unreadable: [String] = []
     private(set) var isUploaded = true
     private(set) var isLoaded = false
@@ -24,6 +25,8 @@ final class NotebookStore {
     @ObservationIgnored private var dirty: Set<UUID> = []
     @ObservationIgnored private var todosRaw: String?
     private static let todosID = UUID()
+    @ObservationIgnored private var assessmentRaw: String?
+    private static let assessmentID = UUID()
     @ObservationIgnored private var signature = ""
     @ObservationIgnored private var revision = 0
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -64,6 +67,8 @@ final class NotebookStore {
         pads = []
         todos = []
         todosRaw = nil
+        assessment = Assessment()
+        assessmentRaw = nil
         signature = ""
         if remember { UserDefaults.standard.set(root.path, forKey: Self.folderKey) }
         await reload(force: true)
@@ -136,6 +141,12 @@ final class NotebookStore {
             var item = item
             if let match = oldTodos.firstIndex(where: { $0.sameContent(as: item) }) { item.id = oldTodos.remove(at: match).id }
             return item
+        }
+        assessmentRaw = snapshot.assessment
+        var oldAnswers = assessment.answers
+        assessment = FileFormat.decodeAssessment(snapshot.assessment ?? "")
+        for index in assessment.answers.indices {
+            if let match = oldAnswers.firstIndex(where: { $0.sameContent(as: assessment.answers[index]) }) { assessment.answers[index].id = oldAnswers.remove(at: match).id }
         }
         unreadable = snapshot.unreadable
     }
@@ -231,6 +242,26 @@ final class NotebookStore {
         todosRaw = raw
     }
 
+    func editAssessment(_ change: (inout Assessment) -> Void) {
+        var new = assessment
+        change(&new)
+        guard new != assessment else { return }
+        assessment = new
+        touch(Self.assessmentID)
+    }
+
+    private func saveAssessment(_ folder: Folder) throws {
+        if FileManager.default.fileExists(atPath: folder.assessment.path) {
+            guard let onDisk = folder.read(folder.assessment) else { throw CocoaError(.fileReadUnknown) }
+            if onDisk != assessmentRaw {
+                assessment = Merge.assessment(mine: assessment, base: FileFormat.decodeAssessment(assessmentRaw ?? ""), theirs: FileFormat.decodeAssessment(onDisk))
+            }
+        }
+        let raw = FileFormat.encode(assessment)
+        try folder.write(raw, to: folder.assessment)
+        assessmentRaw = raw
+    }
+
     func editBook(_ id: UUID, _ change: (inout Book) -> Void) {
         guard var book = book(id) else { return }
         change(&book)
@@ -317,6 +348,8 @@ final class NotebookStore {
                 try mergeFromDisk(id, folder: folder)
                 if id == Self.todosID {
                     try saveTodos(folder)
+                } else if id == Self.assessmentID {
+                    try saveAssessment(folder)
                 } else if let book = book(id) {
                     try save(id, text: FileFormat.encode(book), title: book.title, directory: folder.books, folder: folder)
                 } else if let pad = pads.first(where: { $0.id == id }) {

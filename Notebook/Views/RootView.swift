@@ -54,6 +54,7 @@ struct RootView: View {
         case .quotes: QuotesPage()
         case .notes: NotesPage()
         case .todos: TodosPage()
+        case .assessment: AssessmentPage()
         case .settings: SettingsPage()
         default:
             if let book = store.book(app.openBook) {
@@ -81,6 +82,7 @@ struct Rail: View {
                 app.section = .notes
             }
             item("Todos", "checklist", isOn: app.section == .todos) { app.section = .todos }
+            item("Assessment", "airplane", isOn: app.section == .assessment) { app.section = .assessment }
             Spacer(minLength: 20)
             item("Einstellungen", "gearshape", isOn: app.section == .settings) { app.section = .settings }
                 .overlay(alignment: .topTrailing) {

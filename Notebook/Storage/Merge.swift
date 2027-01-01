@@ -36,6 +36,14 @@ enum Merge {
         }
     }
 
+    static func assessment(mine: Assessment, base: Assessment, theirs: Assessment) -> Assessment {
+        Assessment(
+            people: entries(mine: mine.allPeople, base: base.allPeople, theirs: theirs.allPeople, same: ==),
+            own: entries(mine: mine.own, base: base.own, theirs: theirs.own, same: ==),
+            answers: entries(mine: mine.answers, base: base.answers, theirs: theirs.answers) { $0.sameContent(as: $1) }
+        ).complete()
+    }
+
     static func pad(mine: DayPad, base: DayPad?, theirs: DayPad) -> DayPad {
         var result = mine
         result.entries = entries(mine: mine.entries, base: base?.entries ?? [], theirs: theirs.entries) { $0.sameContent(as: $1) }

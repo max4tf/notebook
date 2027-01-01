@@ -12,6 +12,7 @@ struct Folder: Sendable {
         var pads: [Entry<DayPad>] = []
         var unreadable: [String] = []
         var todos: String?
+        var assessment: String?
     }
 
     let root: URL
@@ -21,6 +22,7 @@ struct Folder: Sendable {
     var covers: URL { root.appendingPathComponent("Cover", isDirectory: true) }
 
     var todos: URL { root.appendingPathComponent("Todos.md") }
+    var assessment: URL { root.appendingPathComponent("Assessment.md") }
 
     static var iCloudDrive: URL {
         FileManager.default.homeDirectoryForCurrentUser
@@ -45,7 +47,7 @@ struct Folder: Sendable {
 
     func signature() -> String {
         var parts: [String] = []
-        for list in [markdownFiles(in: books), markdownFiles(in: notes), [todos]] {
+        for list in [markdownFiles(in: books), markdownFiles(in: notes), [todos, assessment]] {
             for url in list {
                 let values = try? FileManager.default.attributesOfItem(atPath: url.path)
                 let date = (values?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
@@ -57,7 +59,9 @@ struct Folder: Sendable {
 
     func isUploaded() -> Bool {
         let keys: Set<URLResourceKey> = [.isUbiquitousItemKey, .ubiquitousItemIsUploadedKey]
-        if let values = try? todos.resourceValues(forKeys: keys), values.ubiquitousItemIsUploaded == false { return false }
+        for url in [todos, assessment] {
+            if let values = try? url.resourceValues(forKeys: keys), values.ubiquitousItemIsUploaded == false { return false }
+        }
         for directory in [books, notes, covers] {
             let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])) ?? []
             for url in files {
@@ -94,6 +98,10 @@ struct Folder: Sendable {
         if FileManager.default.fileExists(atPath: todos.path) {
             snapshot.todos = read(todos)
             if snapshot.todos == nil { snapshot.unreadable.append(todos.lastPathComponent) }
+        }
+        if FileManager.default.fileExists(atPath: assessment.path) {
+            snapshot.assessment = read(assessment)
+            if snapshot.assessment == nil { snapshot.unreadable.append(assessment.lastPathComponent) }
         }
         return snapshot
     }
@@ -180,7 +188,7 @@ struct Folder: Sendable {
     }
 
     private func rescueConflicts() {
-        for list in [markdownFiles(in: books), markdownFiles(in: notes), [todos]] {
+        for list in [markdownFiles(in: books), markdownFiles(in: notes), [todos, assessment]] {
             for url in list {
                 guard let versions = NSFileVersion.unresolvedConflictVersionsOfItem(at: url), !versions.isEmpty,
                       let raw = read(url), let merged = combine(raw, versions: versions, url: url)
@@ -204,6 +212,10 @@ struct Folder: Sendable {
         }
         if url == todos {
             let merged = contents.reduce(FileFormat.decodeTodos(raw)) { Merge.todos(mine: $0, base: [], theirs: FileFormat.decodeTodos($1)) }
+            return FileFormat.encode(merged)
+        }
+        if url == assessment {
+            let merged = contents.reduce(FileFormat.decodeAssessment(raw)) { Merge.assessment(mine: $0, base: Assessment(), theirs: FileFormat.decodeAssessment($1)) }
             return FileFormat.encode(merged)
         }
         let isBook = url.deletingLastPathComponent().lastPathComponent == books.lastPathComponent

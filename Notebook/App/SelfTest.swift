@@ -91,6 +91,7 @@ enum SelfTest {
             await storage()
             await daily()
             await todos()
+            await assessment()
             await locking()
             print(failures == 0 ? "Alle Tests bestanden" : "\(failures) Tests fehlgeschlagen")
             exit(failures == 0 ? 0 : 1)
@@ -230,6 +231,51 @@ enum SelfTest {
         let again = NotebookStore()
         await again.open(root, remember: false)
         check(again.pads.count == 1 && again.pads.first?.entries.count == 1, "Leerer Tag verschwindet, andere bleiben")
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private static func assessment() async {
+        check(Set(AssessmentQuestion.forMe).count == AssessmentQuestion.forMe.count && Set(AssessmentQuestion.forOthers).count == AssessmentQuestion.forOthers.count, "Keine Frage doppelt")
+        let mine = AssessmentQuestion.forMe[0], other = AssessmentQuestion.forOthers[1]
+        let own = AssessmentQuestion(text: "Was würde mein 15-jähriges Ich sagen?")
+        let day = Calendar.current.startOfDay(for: .now)
+        var start = Assessment(people: ["Lena", "Tom"], own: [own])
+        start.answers = [
+            AssessmentAnswer(question: mine, date: day, text: "Erster Absatz.\n\n## keine Frage\n### kein Name\n> Ende"),
+            AssessmentAnswer(question: other, person: "Lena", date: day, text: "Ruhig, aber aufmerksam."),
+            AssessmentAnswer(question: other, person: "Tom", date: day, text: "Zu leise.")
+        ]
+        let back = FileFormat.decodeAssessment(FileFormat.encode(start))
+        check(back.people == start.people && back.own == [own] && back.answers.count == 3 && zip(back.answers, start.answers).allSatisfy { $0.sameContent(as: $1) }, "Assessment bleibt gleich")
+        check(FileFormat.encode(back) == FileFormat.encode(start), "Assessment-Datei ist stabil")
+        check(start.answered(forOthers: true, person: "Tom") == 1 && start.answered(forOthers: false) == 1, "Beantwortete Fragen werden gezählt")
+        var mac = start, phone = start
+        mac.answers[0].text = "Vom Mac"
+        phone.people.append("Papa")
+        phone.answers.append(AssessmentAnswer(question: own, date: day, text: "Vom Handy"))
+        let merged = Merge.assessment(mine: mac, base: start, theirs: phone)
+        check(merged.people == ["Lena", "Tom", "Papa"] && Set(merged.answers.map(\.text)) == ["Vom Mac", "Ruhig, aber aufmerksam.", "Zu leise.", "Vom Handy"], "Assessment von Mac und Handy wird zusammengeführt")
+        var changed = start
+        changed.renamePerson("Tom", to: "Thomas")
+        changed.removePerson("Lena")
+        check(changed.allPeople == ["Thomas"] && changed.answers.count == 2, "Person umbenennen und löschen")
+        changed.rename(own, to: "Neu?")
+        changed.remove(AssessmentQuestion(text: "Neu?"))
+        check(changed.own.isEmpty && changed.answers.count == 2, "Eigene Frage ändern und löschen")
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("notebook-test-\(UUID().uuidString)")
+        let store = NotebookStore()
+        await store.open(root, remember: false)
+        store.editAssessment { $0 = start }
+        store.flush()
+        let folder = Folder(root: root)
+        let raw = folder.read(folder.assessment) ?? ""
+        try? folder.write(raw.replacingOccurrences(of: "Zu leise.", with: "Viel zu leise."), to: folder.assessment)
+        store.editAssessment { $0.answers.append(AssessmentAnswer(question: mine, text: "Noch eine")) }
+        store.flush()
+        let again = NotebookStore()
+        await again.open(root, remember: false)
+        check(again.assessment.answers.count == 4 && again.assessment.answers.contains { $0.text == "Viel zu leise." } && again.assessment.answers.contains { $0.text == "Noch eine" }, "Assessment nach Neustart")
         try? FileManager.default.removeItem(at: root)
     }
 
@@ -412,6 +458,32 @@ enum Screenshots {
         await shot("7c-notizen-klein", size: NSSize(width: 1060, height: 640))
         app.openDay = store.pads[2].day
         await shot("7b-frueher")
+        app.section = .assessment
+        await shot("s1-assessment")
+        store.editAssessment {
+            $0.answers = [
+                AssessmentAnswer(question: AssessmentQuestion.forMe[0], text: "Beispielantwort: Ich mag es, wenn viele Dinge gleichzeitig zusammenpassen müssen und am Ende alle sicher ankommen."),
+                AssessmentAnswer(question: AssessmentQuestion.forMe[11], text: "Beispielantwort: In der letzten Runde wusste ich die Lösung und habe gewartet, bis ein anderer sie sagt.")
+            ]
+        }
+        app.assessmentQuestion[false] = AssessmentQuestion.forMe[11]
+        await shot("s2-assessment-antwort")
+        await shot("s3-assessment-klein", size: NSSize(width: 1060, height: 640))
+        app.asksOthers = true
+        await shot("s4-andere-leer")
+        store.editAssessment {
+            $0.people = ["Lena", "Tom"]
+            $0.answers += [
+                AssessmentAnswer(question: AssessmentQuestion.forOthers[1], person: "Lena", text: "Beispielantwort: Erst ruhig. Wenn du etwas sagst, hören aber alle zu."),
+                AssessmentAnswer(question: AssessmentQuestion.forOthers[1], person: "Tom", text: "Beispielantwort: Du wartest zu lange mit deiner Meinung.")
+            ]
+        }
+        app.assessmentQuestion[true] = AssessmentQuestion.forOthers[1]
+        app.assessmentPerson = "Lena"
+        await shot("s5-andere-lena")
+        app.assessmentPerson = nil
+        await shot("s6-andere-alle")
+        app.asksOthers = false
         app.section = .todos
         await shot("7d-todos")
         app.writeRequest += 1
@@ -427,6 +499,8 @@ enum Screenshots {
         app.openDay = nil
         app.section = .notes
         await shot("d3-notizen")
+        app.section = .assessment
+        await shot("d7-assessment")
         app.section = .todos
         await shot("d4-todos")
         let names = ["Die Verwandlung", "Der Prozess", "Woyzeck", "Immensee", "Demian", "Der Sandmann", "Nathan der Weise", "Der Untertan", "Die Leiden des jungen Werthers", "Michael Kohlhaas", "Professor Unrat", "Emilia Galotti", "Das Schloss", "Die Räuber", "Fabian: Die Geschichte eines Moralisten", "Homo faber", "Der Vorleser", "Tonio Kröger", "Das Parfum", "Berlin Alexanderplatz", "Die Physiker", "Der Steppenwolf", "Draußen vor der Tür", "Tschick", "Momo", "Irrungen, Wirrungen"]
